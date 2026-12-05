@@ -11,7 +11,12 @@ The local profile uses [Main Testing](https://discord.com/channels/7063175649044
    ```powershell
    $env:INFISICAL_PROJECT_ID = '<your Infisical project ID>'
    function test_compose {
-       infisical secrets-manager run --projectId="$env:INFISICAL_PROJECT_ID" --env=test --path=/main-bot -- docker compose -f compose.test.yml @args
+       $infisicalArgs = @('secrets-manager', 'run', "--projectId=$env:INFISICAL_PROJECT_ID", '--env=test', '--path=/main-bot', '--', 'docker', 'compose', '-f', 'compose.test.yml') + $args
+       if ($MyInvocation.ExpectingInput) {
+           $input | infisical @infisicalArgs
+       } else {
+           infisical @infisicalArgs
+       }
    }
 
    docker build -t main-bot:test .
