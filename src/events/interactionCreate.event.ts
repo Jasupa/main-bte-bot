@@ -32,6 +32,7 @@ export default async function (
     interaction: Interaction
 ): Promise<unknown> {
     if (interaction.user.bot) return
+    if (await this.suggestionDashboard.handleInteraction(interaction)) return
 
     if (
         interaction.type != InteractionType.ApplicationCommand &&

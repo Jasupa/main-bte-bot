@@ -69,6 +69,10 @@ export default class ConfigManager {
     websiteToken!: string
     wmSocket!: string
     oauthEnabled!: boolean
+    suggestionDashboard?: {
+        enabled: boolean
+        channels: GuildCategories
+    }
 
     constructor(client: BotClient) {
         this.client = client
