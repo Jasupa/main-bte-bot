@@ -1,11 +1,10 @@
 import { Controller, Get, Req, Res } from "@nestjs/common"
-import { FastifyReply, FastifyRequest } from "fastify"
-import { ServerResponse } from "http"
+import { Response, Request } from "express"
 
 @Controller("/api/v1/ping")
 export default class PingController {
     @Get()
-    ping(@Req() req: FastifyRequest, @Res() res: FastifyReply<ServerResponse>): unknown {
+    ping(@Req() req: Request, @Res() res: Response): unknown {
         res.type("application/json")
         res.send({ content: "PONG" })
         return

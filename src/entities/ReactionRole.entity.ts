@@ -1,7 +1,7 @@
 import { noop } from "@buildtheearth/bot-utils"
 import { GuildMember } from "discord.js"
 import typeorm from "typeorm"
-import Client from "../struct/Client.js"
+import BotClient from "../struct/BotClient.js"
 import SnowflakeColumn from "./decorators/SnowflakeColumn.decorator.js"
 
 @typeorm.Entity({ name: "reaction_roles" })
@@ -24,13 +24,19 @@ export default class ReactionRole extends typeorm.BaseEntity {
     @typeorm.Column({ name: "required_roles", nullable: true, type: "simple-array" })
     requiredRoles?: string[] | null
 
+    @typeorm.Column({ default: true })
+    requireType!: boolean
+
     @typeorm.Column({ name: "blacklisted_roles", nullable: true, type: "simple-array" })
     blackListedRoles?: string[] | null
 
-    public static async load(client: Client): Promise<Map<string, ReactionRole>> {
+    @typeorm.Column({ default: true })
+    blacklistType!: boolean
+
+    public static async load(client: BotClient): Promise<Map<string, ReactionRole>> {
         const reactionRoles = await this.find()
         for (const role of reactionRoles) {
-            client.reactionRoles.set(role.emoji, role)
+            client.reactionRoles.set(`${role.emoji}.${role.messageId}`, role)
         }
         return client.reactionRoles
     }
@@ -44,30 +50,46 @@ export default class ReactionRole extends typeorm.BaseEntity {
     }
 
     public static async add(
-        client: Client,
+        client: BotClient,
         emoji: string,
         channelId: string,
         messageId: string,
         roleId: string,
         requiredRoles?: string[],
-        blackListedRoles?: string[]
+        blackListedRoles?: string[],
+        requireType: boolean = true,
+        blacklistType: boolean = true
     ): Promise<boolean> {
-        const has = await this.findOne({ emoji: emoji })
-        if (has) return false
+        const has = await this.findOne({ where: { emoji: emoji, messageId: messageId } })
+        if (has?.emoji === emoji && has?.messageId === messageId) return false
         const rRole = new ReactionRole()
         rRole.emoji = emoji
         rRole.channelId = channelId
         rRole.roleId = roleId
         rRole.messageId = messageId
+        rRole.requireType = requireType
+        rRole.blacklistType = blacklistType
         if (requiredRoles) rRole.requiredRoles = requiredRoles
         if (blackListedRoles) rRole.blackListedRoles = blackListedRoles
         await rRole.save()
-        client.reactionRoles.set(rRole.emoji, rRole)
+        client.reactionRoles.set(`${rRole.emoji}.${rRole.messageId}`, rRole)
         return true
     }
 
+    public static async removeEmoji(emoji: string, messageId: string): Promise<boolean> {
+        if (!ReactionRole.exists(emoji, messageId)) return false
+        await ReactionRole.delete({ emoji: emoji, messageId: messageId }).catch(noop)
+        client.reactionRoles.delete(`${emoji}.${messageId}`)
+        return true
+    }
+
+    public static async exists(emoji: string, messageId: string): Promise<boolean> {
+        const has = await this.findOne({ emoji: emoji, messageId: messageId })
+        return has ? true : false
+    }
+
     public static async addBlacklistedRole(
-        client: Client,
+        client: BotClient,
         id: number,
         blacklistRole: string
     ): Promise<boolean> {
@@ -80,12 +102,12 @@ export default class ReactionRole extends typeorm.BaseEntity {
 
         await has.save()
 
-        client.reactionRoles.set(has.emoji, has)
+        client.reactionRoles.set(`${has.emoji}.${has.messageId}`, has)
         return true
     }
 
     public static async addRequiredRole(
-        client: Client,
+        client: BotClient,
         id: number,
         requireRole: string
     ): Promise<boolean> {
@@ -98,12 +120,12 @@ export default class ReactionRole extends typeorm.BaseEntity {
 
         await has.save()
 
-        client.reactionRoles.set(has.emoji, has)
+        client.reactionRoles.set(`${has.emoji}.${has.messageId}`, has)
         return true
     }
 
     public static async removeBlacklistedRole(
-        client: Client,
+        client: BotClient,
         id: number,
         blacklistRole: string
     ): Promise<boolean> {
@@ -119,12 +141,12 @@ export default class ReactionRole extends typeorm.BaseEntity {
 
         await has.save()
 
-        client.reactionRoles.set(has.emoji, has)
+        client.reactionRoles.set(`${has.emoji}.${has.messageId}`, has)
         return true
     }
 
     public static async removeRequiredRole(
-        client: Client,
+        client: BotClient,
         id: number,
         requireRole: string
     ): Promise<boolean> {
@@ -138,50 +160,50 @@ export default class ReactionRole extends typeorm.BaseEntity {
 
         await has.save()
 
-        client.reactionRoles.set(has.emoji, has)
+        client.reactionRoles.set(`${has.emoji}.${has.messageId}`, has)
         return true
     }
 
     public static async canReact(
-        client: Client,
+        client: BotClient,
         emoji: string,
         channelId: string,
         messageId: string,
         guildMember: GuildMember
     ): Promise<boolean> {
-        const react = await this.findOne({
-            emoji: emoji,
-            messageId: messageId,
-            channelId: channelId
-        })
+        const react = client.reactionRoles.get(`${emoji}.${messageId}`)
+        if (!react) return false
         const reqRoles = react?.requiredRoles
         const unreqRoles = react?.blackListedRoles
-        if (!react) return false
 
-        if (unreqRoles && reqRoles)
+        let wFn: "every" | "some" = "some"
+
+        let bFn: "every" | "some" = "some"
+
+        if (!react.requireType) wFn = "every"
+        if (!react.blacklistType) bFn = "every"
+
+        if (unreqRoles && reqRoles && unreqRoles.length != 0 && reqRoles.length != 0)
             return (
-                !guildMember.roles.cache.every(e => unreqRoles.includes(e.id)) &&
-                guildMember.roles.cache.every(e => reqRoles.includes(e.id))
+                unreqRoles[bFn](e => !guildMember.roles.cache.has(e)) &&
+                reqRoles[wFn](e => guildMember.roles.cache.has(e))
             )
-        if (unreqRoles)
-            return !guildMember.roles.cache.every(e => unreqRoles.includes(e.id))
-        if (reqRoles) return guildMember.roles.cache.every(e => reqRoles.includes(e.id))
+        if (unreqRoles && unreqRoles.length != 0)
+            return unreqRoles[bFn](e => !guildMember.roles.cache.has(e))
+        if (reqRoles && reqRoles.length != 0)
+            return reqRoles[wFn](e => guildMember.roles.cache.has(e))
 
         return true
     }
 
     public static async react(
-        client: Client,
+        client: BotClient,
         emoji: string,
         channelId: string,
         messageId: string,
         guildMember: GuildMember
     ): Promise<boolean> {
-        const react = await this.findOne({
-            emoji: emoji,
-            messageId: messageId,
-            channelId: channelId
-        })
+        const react = client.reactionRoles.get(`${emoji}.${messageId}`)
         if (!react) return false
         const role = await guildMember.guild.roles.fetch(react?.roleId)
         if (!role) return false
@@ -197,6 +219,25 @@ export default class ReactionRole extends typeorm.BaseEntity {
         if (guildMember.roles.cache.has(role.id)) return true
 
         await guildMember.roles.add(role).catch(noop)
+
+        return true
+    }
+
+    public static async unreact(
+        client: BotClient,
+        emoji: string,
+        channelId: string,
+        messageId: string,
+        guildMember: GuildMember
+    ): Promise<boolean> {
+        const react = client.reactionRoles.get(`${emoji}.${messageId}`)
+        if (!react) return false
+        const role = await guildMember.guild.roles.fetch(react?.roleId)
+        if (!role) return false
+
+        if (!guildMember.roles.cache.has(role.id)) return false
+
+        await guildMember.roles.remove(role).catch(noop)
 
         return true
     }

@@ -1,20 +1,24 @@
 import Command from "../struct/Command.js"
 
-import Client from "../struct/Client.js"
+import BotClient from "../struct/BotClient.js"
 import CommandMessage from "../struct/CommandMessage.js"
 import Args from "../struct/Args.js"
-import GuildMember from "../struct/discord/GuildMember.js"
+import GuildMember from "../struct/discord/BotGuildMember.js"
 
 import BlunderTracker from "../entities/BlunderTracker.entity.js"
 import ApiTypes = require("discord-api-types/v10")
-import Discord, { GuildTextBasedChannel } from "discord.js"
+import { ChannelType, GuildTextBasedChannel } from "discord.js"
 import typeorm from "typeorm"
 
 export default new Command({
     name: "blunder",
     aliases: [],
     description: "Count the low amount of days since the staff team last made a blunder",
-    permission: globalThis.client.roles.STAFF,
+    permission: [
+        globalThis.client.roles.STAFF,
+        globalThis.client.roles.BUILD_TEAM_STAFF,
+        globalThis.client.roles.TEAM_OWNER_STAFF
+    ],
     subcommands: [
         {
             name: "commit",
@@ -77,7 +81,7 @@ export default new Command({
             permission: globalThis.client.roles.STAFF
         }
     ],
-    async run(this: Command, client: Client, message: CommandMessage, args: Args) {
+    async run(this: Command, client: BotClient, message: CommandMessage, args: Args) {
         const subcommand = args.consumeSubcommandIf(["commit", "new", "delete", "list"])
         if (!subcommand) return message.sendErrorMessage("noSubcommand")
 
@@ -88,11 +92,11 @@ export default new Command({
         const canManage = message.member
             ? GuildMember.hasRole(
                   staffMember,
+                  //Broadly widening permissions for blunder command
                   [
-                      globalThis.client.roles.MANAGER,
-                      globalThis.client.roles.LEAD_DEVELOPER,
-                      globalThis.client.roles.PR_SUBTEAM_LEAD,
-                      globalThis.client.roles.COMMUNITY_SUBTEAM_LEAD
+                      globalThis.client.roles.STAFF,
+                      globalThis.client.roles.BUILD_TEAM_STAFF,
+                      globalThis.client.roles.TEAM_OWNER_STAFF
                   ],
                   client
               )
@@ -105,9 +109,12 @@ export default new Command({
 
             if (id) {
                 blunder = await BlunderTracker.findOne(id)
-                if (!blunder || !blunder.role)
-                    return message.sendErrorMessage("invalidBlunderID")
-                if (!staffMember.roles.cache.has(blunder.role) && !canManage)
+                if (!blunder) return message.sendErrorMessage("invalidBlunderID")
+                if (
+                    blunder.role &&
+                    !staffMember.roles.cache.has(blunder.role) &&
+                    !canManage
+                )
                     return message.sendErrorMessage("noPerms")
             } else {
                 const rolesDescending = staffMember.roles.cache.sort(
@@ -133,7 +140,7 @@ export default new Command({
             const role = await args.consumeRole("team")
 
             const channel = await args.consumeChannel("channel")
-            if (!channel || !(channel.type === Discord.ChannelType.GuildText))
+            if (!channel || !(channel.type === ChannelType.GuildText))
                 return message.sendErrorMessage("noChannel")
             if (
                 (channel as GuildTextBasedChannel).guild?.id !==
@@ -152,11 +159,12 @@ export default new Command({
             blunder.channel = channel.id
             blunder.description = description
 
-            const msg = await channel.send(
-                `\`unknown\` days since ${
+            const msg = await channel.send({
+                content: `\`unknown\` days since ${
                     blunder.role ? (await blunder.roleToTeam(client)) + " " : ""
-                }${blunder.description}`
-            )
+                }${blunder.description}`,
+                allowedMentions: { parse: [] }
+            })
             blunder.message = msg.id
             await blunder.save()
             await message.sendSuccessMessage("blunderTrackerCreated")

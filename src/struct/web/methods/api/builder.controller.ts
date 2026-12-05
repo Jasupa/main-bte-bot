@@ -1,20 +1,19 @@
 import { Controller, Get, Post, Param, Req, Res, Body } from "@nestjs/common"
-import GuildMember from "../../../discord/GuildMember.js"
-import Discord from "discord.js"
-import { FastifyReply, FastifyRequest } from "fastify"
-import { ServerResponse } from "http"
+import BotGuildMember from "../../../discord/BotGuildMember.js"
+import { Response, Request } from "express"
+import { GuildMember } from "discord.js"
 
 @Controller("/api/v1/builder")
 export default class BuilderController {
     @Get(":id")
     async builderGet(
-        @Req() req: FastifyRequest,
-        @Res() res: FastifyReply<ServerResponse>,
+        @Req() req: Request,
+        @Res() res: Response,
         @Param("id") id: string
     ): Promise<unknown> {
         res.type("application/json")
         if (!id) {
-            return res.send({
+            return res.status(400).send({
                 error: "MISSING_PARAMETER",
                 message: "Missing parameter: id"
             })
@@ -23,29 +22,33 @@ export default class BuilderController {
         const userList = typeof id === "string" ? id : null // we need to add proper multi-user support later
 
         if (!userList) {
-            return res.send({
+            return res.status(400).send({
                 error: "INVALID_PARAMETER",
                 message: "Invalid parameter: id"
             })
         }
 
-        let user: Discord.GuildMember
+        let user: GuildMember
 
         try {
             user = await globalThis.client.customGuilds
                 .main()
                 .members.fetch({ user: userList })
         } catch {
-            return res.send({ error: "NOT_FOUND", message: "Not found: user" })
+            return res
+                .status(404)
+                .send({ error: "NOT_FOUND", message: "Not found: user" })
         }
 
         if (!user) {
-            return res.send({ error: "NOT_FOUND", message: "Not found: user" })
+            return res
+                .status(404)
+                .send({ error: "NOT_FOUND", message: "Not found: user" })
         }
 
         const userInfo = {
             id: user.id,
-            hasBuilder: GuildMember.hasRole(
+            hasBuilder: BotGuildMember.hasRole(
                 user,
                 globalThis.client.roles.BUILDER,
                 globalThis.client,
@@ -60,8 +63,8 @@ export default class BuilderController {
 
     @Post(":id")
     async builderPost(
-        @Req() req: FastifyRequest,
-        @Res() res: FastifyReply<ServerResponse>,
+        @Req() req: Request,
+        @Res() res: Response,
         @Param("id") id: string,
         @Body("add") add: boolean
     ): Promise<unknown> {
@@ -88,36 +91,40 @@ export default class BuilderController {
         const userList = typeof id === "string" ? id : null // we need to add proper multi-user support later
 
         if (!userList) {
-            return res.send({
+            return res.status(400).send({
                 error: "INVALID_PARAMETER",
                 message: "Invalid parameter: id"
             })
         }
 
-        let user: Discord.GuildMember
+        let user: GuildMember
 
         try {
             user = await globalThis.client.customGuilds
                 .main()
                 .members.fetch({ user: userList })
         } catch {
-            return res.send({ error: "NOT_FOUND", message: "Not found: user" })
+            return res
+                .status(404)
+                .send({ error: "NOT_FOUND", message: "Not found: user" })
         }
 
         if (!user) {
-            return res.send({ error: "NOT_FOUND", message: "Not found: user" })
+            return res
+                .status(404)
+                .send({ error: "NOT_FOUND", message: "Not found: user" })
         }
 
         try {
             if (add === true) {
-                await GuildMember.addRole(
+                await BotGuildMember.addRole(
                     user,
                     globalThis.client.roles.BUILDER,
                     "API request from Build Team Bot"
                 )
             }
             if (add === false) {
-                await GuildMember.removeRole(
+                await BotGuildMember.removeRole(
                     user,
                     globalThis.client.roles.BUILDER,
                     "API request from Build Team Bot"
@@ -132,7 +139,7 @@ export default class BuilderController {
 
         const userInfo = {
             id: user.id,
-            hasBuilder: GuildMember.hasRole(
+            hasBuilder: BotGuildMember.hasRole(
                 user,
                 globalThis.client.roles.BUILDER,
                 globalThis.client,

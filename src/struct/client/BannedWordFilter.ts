@@ -1,4 +1,3 @@
-// Literally all of this code is taken from https://github.com/cAttte/fanum so thank him
 import path from "path"
 import url from "url"
 import { loadSyncJSON5, isSingular, pluralize } from "@buildtheearth/bot-utils"
@@ -8,24 +7,77 @@ const duplicateChars = loadSyncJSON5(
             "../../../../config/extensions/duplicateChars.json5"
     )
 )
-import Client from "../Client.js"
-export default class BannedWordFilter {
-    client: Client
+import BotClient from "../BotClient.js"
+import BannedWord from "../../entities/BannedWord.entity.js"
 
-    constructor(client: Client) {
+const ALPHABET = "abcdefghijklmnopqrstuvwxyz"
+
+export default class BannedWordFilter {
+    client: BotClient
+
+    constructor(client: BotClient) {
         this.client = client
     }
 
+    keepStarPluralize(word: string): string {
+        let startStar = false
+        let endStar = false
+
+        if (word.startsWith("*")) {
+            word = word.replace("*", "")
+            startStar = true
+        }
+
+        if (word.endsWith("*")) {
+            word = word.slice(0, word.length - 1)
+            endStar = true
+        }
+
+        word = pluralize(word)
+
+        if (startStar) word = "*" + word
+        if (endStar) word += "*"
+
+        return word
+    }
+
+    ignoreStarIsSingular(bannedWord: BannedWord): boolean {
+        if (bannedWord.regex) return false
+
+        let word = bannedWord.word
+
+        if (word.startsWith("*")) word = word.replace("*", "")
+
+        if (word.endsWith("*")) word = word.slice(0, word.length - 1)
+
+        return isSingular(word)
+    }
+
     findBannedWord(text: string): BannedWordObj[] {
+        const zeroWRegex = new RegExp(this.createChooseRegex(duplicateChars.ZERO_W), "g")
+        text = text.replaceAll(zeroWRegex, "")
+
+        for (const letter of ALPHABET) {
+            const characters = duplicateChars[letter.toLowerCase()] || [letter]
+            const regexLetter = new RegExp(this.createChooseRegex(characters), "g")
+            text = text.replaceAll(regexLetter, letter)
+        }
+
+        text = text.toLowerCase()
+
         let profanities: BannedWordObj[] = []
         for (const word of this.client.filterWordsCached.banned.keys()) {
+            const realWord = this.client.filterWordsCached.banned.get(word)
+            if (!realWord) continue
             if (word.length > text.length) continue
-            if (isSingular(word)) {
-                const plural = pluralize(word)
-                const pluralMatches = this.findWord.bind(this)(text, plural, word)
-                profanities = profanities.concat(pluralMatches)
+            if (this.ignoreStarIsSingular(realWord)) {
+                const plural = this.keepStarPluralize(word)
+                if (plural.length != 0) {
+                    const pluralMatches = this.findWord(text, plural, word)
+                    profanities = profanities.concat(pluralMatches)
+                }
             }
-            const matches = this.findWord.bind(this)(text, word)
+            const matches = this.findWord(text, realWord)
             profanities = profanities.concat(matches)
         }
         const indices: number[] = []
@@ -47,20 +99,33 @@ export default class BannedWordFilter {
         return profanities
     }
 
-    findWord(text: string, word: string, base?: string): BannedWordObj[] {
+    findWord(text: string, word: BannedWord | string, base?: string): BannedWordObj[] {
         const profanities = []
-        const regexBody = this.createWordRegex(word, 25)
+        const regexBody = this.createWordRegex(word, Infinity)
         const regex = new RegExp(regexBody, "g")
-        let match: RegExpExecArray | null
+        const matches = text.matchAll(regex)
 
-        while ((match = regex.exec(text)) != null) {
-            profanities.push({
-                index: match.index,
-                word: word,
-                base: base || word,
-                raw: match[0]
-            })
+        for (const match of matches) {
+            if (match[0] == "") continue
+
+            if (word instanceof BannedWord)
+                profanities.push({
+                    index: match.index,
+                    word: match[0] || word.word,
+                    base: base || word.word,
+                    raw: match[0],
+                    regex: word.regex
+                })
+            else
+                profanities.push({
+                    index: match.index,
+                    word: match[0] || word,
+                    base: base || word,
+                    raw: match[0],
+                    regex: false
+                })
         }
+
         return profanities
     }
 
@@ -93,22 +158,48 @@ export default class BannedWordFilter {
         return isException
     }
 
-    createWordRegex(word: string, max: number = Infinity): string {
+    createWordRegex(word: string | BannedWord, max: number = Infinity): string {
+        if (word instanceof BannedWord) word = word.word
+
+        let startStar = false
+        let endStar = false
+
+        if (word.startsWith("*")) {
+            word = word.replace("*", "")
+            startStar = true
+        }
+
+        if (word.endsWith("*")) {
+            word = word.slice(0, word.length - 1)
+            endStar = true
+        }
+
         const separator =
             this.createChooseRegex(duplicateChars.IRRELEVANT) +
             (max === Infinity ? "*" : `{0,${max}}`)
-        const regexBody = word
+        let regexBody = word
             .split("")
             .map(letter => {
-                const characters = duplicateChars[letter.toLowerCase()] || [letter]
+                const characters = [letter.toLowerCase()]
                 return this.createChooseRegex(characters)
             })
             .join(separator)
-        return "(?<=\\s|^)" + regexBody + "(?=\\s|$)"
+
+        if (!startStar) regexBody = "(?<=\\s|^)" + regexBody
+        if (!endStar) regexBody += "(?=\\s|$)"
+
+        return regexBody
     }
 
     createChooseRegex(strings: string[]): string {
-        return "(" + strings.map(this.escapeRegex).join("|") + ")"
+        return (
+            "(" +
+            strings
+                .map(this.escapeRegex)
+                .filter(letter => letter !== "")
+                .join("|") +
+            ")"
+        )
     }
 
     escapeRegex(string: string): string {
@@ -122,10 +213,13 @@ export default class BannedWordFilter {
  * @property {string} word The word found. For example, `"lols"`.
  * @property {string} base The "base" word, unmodified, from the word list. For example, `"lol"`.
  * @property {string} raw The actual input as found inside the string. For example, `"l.ol`.
+ * @property {boolean} link Is this a link based automod?
  */
 export type BannedWordObj = {
     index?: number
     word?: string
     base?: string
     raw?: string
+    link?: boolean
+    regex?: boolean
 }

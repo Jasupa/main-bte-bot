@@ -1,4 +1,4 @@
-import Client from "../struct/Client.js"
+import BotClient from "../struct/BotClient.js"
 import Command from "../struct/Command.js"
 
 import CommandMessage from "../struct/CommandMessage.js"
@@ -6,7 +6,7 @@ import Args from "../struct/Args.js"
 import { formatTimestamp, noop } from "@buildtheearth/bot-utils"
 import fetch from "node-fetch"
 import _ from "lodash"
-import Discord from "discord.js"
+import { ChannelType, PermissionFlagsBits } from "discord.js"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function isNil(value: any): value is null | undefined {
@@ -26,7 +26,9 @@ export default new Command({
             required: true
         }
     ],
-    async run(this: Command, client: Client, message: CommandMessage, args: Args) {
+    async run(this: Command, client: BotClient, message: CommandMessage, args: Args) {
+        await message.continue()
+
         const urlRegex =
             /(?<=(https:\/\/)(canary\.discord\.com\/channels\/|discord\.com\/channels\/|ptb\.discord\.com\/channels\/))([0-9]{17,})(\/)([0-9]{17,})(\/)([0-9]{17,})/
         const messageUrl = args.get("message")
@@ -54,12 +56,10 @@ export default new Command({
 
         const perms =
             channel.permissionsFor(message.member) &&
-            channel
-                .permissionsFor(client.user)
-                ?.has(Discord.PermissionFlagsBits.ViewChannel)
+            channel.permissionsFor(client.user)?.has(PermissionFlagsBits.ViewChannel)
         if (!perms) return message.sendErrorMessage("noChannelPerms")
 
-        if (!channel || !(channel.type === Discord.ChannelType.GuildText)) {
+        if (!channel || !(channel.type === ChannelType.GuildText)) {
             return message.sendErrorMessage("provideMsgUrl")
         }
 
@@ -70,6 +70,33 @@ export default new Command({
         if (!embedMessage) {
             return message.sendErrorMessage("provideMsgUrl")
         }
+
+        const messageAttachments = [...embedMessage.attachments.values()]
+            .map(e => e.toJSON())
+            .map(e => {
+                //@ts-ignore
+                e.filename = e.name
+                //@ts-ignore
+                e.name = undefined
+                //@ts-ignore
+                e.attachment = undefined
+                //@ts-ignore
+                e.content_type = e.contentType
+                //@ts-ignore
+                e.contentType = undefined
+                //@ts-ignore
+                e.proxy_url = e.proxyURL
+                //@ts-ignore
+                e.proxyURL = undefined
+                //@ts-ignore
+                e.description = e.description ?? undefined
+
+                console.log(e)
+                return e
+            })
+
+        console.log("attachments")
+        console.log(messageAttachments)
 
         const webhookJson = {
             messages: [
@@ -83,24 +110,27 @@ export default new Command({
                         username: embedMessage.author.username,
                         avatar_url: embedMessage.author.displayAvatarURL({
                             extension: "png"
-                        })
+                        }),
+                        attachments: messageAttachments ?? []
                     }
                 }
             ]
         }
 
         const buffer = Buffer.from(JSON.stringify(webhookJson))
-        const discohookUrl = `https://discohook.org/?data=${encodeURIComponent(
-            buffer.toString("base64")
-        )}`
+        const reqData = buffer.toString("base64")
+        const discohookUrl = `https://discohook.app/?data=${encodeURIComponent(reqData)}`
+
+        console.log(reqData)
 
         //@ts-ignore
-        const fetchedData = await fetch("https://share.discohook.app/create", {
+        const fetchedData = await fetch("https://short.buildtheearth.net/create", {
             method: "POST",
             body: JSON.stringify({ url: discohookUrl }),
             headers: { "Content-Type": "application/json" }
         }).catch(noop)
         if (!fetchedData) {
+            console.log("the oops")
             return message.sendErrorMessage("httpError")
         }
         const data = (await fetchedData.json().catch(noop)) as {
@@ -108,12 +138,15 @@ export default new Command({
             expires: string
         }
 
+        console.log(data)
+
         if (!data?.url) {
             return message.sendErrorMessage("httpError")
         }
 
         return message.sendSuccessMessage(
             "discohookUrl",
+            data.url.replace("https://", ""),
             data.url,
             formatTimestamp(new Date(data.expires), "R")
         )

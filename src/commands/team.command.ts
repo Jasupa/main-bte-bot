@@ -1,11 +1,12 @@
-import Client from "../struct/Client.js"
+import BotClient from "../struct/BotClient.js"
 import Args from "../struct/Args.js"
 import Command from "../struct/Command.js"
 
 import typeorm from "typeorm"
 import Snippet from "../entities/Snippet.entity.js"
 import CommandMessage from "../struct/CommandMessage.js"
-import Discord from "discord.js"
+import { noop } from "@buildtheearth/bot-utils"
+import { AutocompleteInteraction, Message } from "discord.js"
 
 export default new Command({
     name: "team",
@@ -17,10 +18,14 @@ export default new Command({
             name: "team",
             description: "Team to get",
             required: true,
-            optionType: "STRING"
+            optionType: "STRING",
+            autocomplete: {
+                enable: true,
+                handler: handleBtAuto
+            }
         }
     ],
-    async run(this: Command, client: Client, message: CommandMessage, args: Args) {
+    async run(this: Command, client: BotClient, message: CommandMessage, args: Args) {
         const input = args.consumeRest(["team"]).toLowerCase()
         if (!input) return message.sendErrorMessage("noTeam")
         await message.continue()
@@ -28,9 +33,26 @@ export default new Command({
     }
 })
 
+export async function handleBtAuto(
+    _client: BotClient,
+    autocomplete: AutocompleteInteraction
+): Promise<void> {
+    const focusedOption = autocomplete.options.getFocused(true)
+    const val = focusedOption.value
+
+    const possibles = Snippet.teams
+        .filter(v => v.includes(val))
+        .slice(0, 25)
+        .map(v => {
+            return { name: v, value: v }
+        })
+
+    autocomplete.respond(possibles).catch(noop)
+}
+
 export async function runBtCommand(
-    client: Client,
-    message: CommandMessage | Discord.Message,
+    client: BotClient,
+    message: CommandMessage | Message,
     arg: string
 ): Promise<unknown> {
     const Snippets = Snippet.getRepository()
@@ -62,11 +84,11 @@ export async function runBtCommand(
         )
     } else {
         if (message instanceof CommandMessage)
-            return message
+            message
                 .send({ content: snippet.body, allowedMentions: { parse: [] } })
                 .catch(() => null)
         else
-            return message
+            message
                 .reply({ content: snippet.body, allowedMentions: { parse: [] } })
                 .catch(() => null)
     }

@@ -1,4 +1,20 @@
-import Discord from "discord.js"
+import {
+    Message,
+    EmbedBuilder,
+    EmbedField,
+    escapeMarkdown,
+    SelectMenuComponentOptionData,
+    ActionRowBuilder,
+    StringSelectMenuBuilder,
+    ButtonBuilder,
+    ButtonStyle,
+    TextChannel,
+    StringSelectMenuInteraction,
+    ButtonInteraction,
+    Interaction,
+    GuildMember,
+    MessageFlags
+} from "discord.js"
 import _ from "lodash"
 import path from "path"
 import url from "url"
@@ -16,7 +32,7 @@ const punishmentValues = loadSyncJSON5(
             "../../../config/extensions/punishmentValues.json5"
     )
 )
-import Client from "../struct/Client.js"
+import BotClient from "../struct/BotClient.js"
 import { BannedWordObj } from "../struct/client/BannedWordFilter.js"
 import { bannedWordsOptions } from "./BannedWord.entity.js"
 import SnowflakeColumn from "./decorators/SnowflakeColumn.decorator.js"
@@ -25,8 +41,7 @@ import JSON5 from "json5"
 import punish from "../util/punish.util.js"
 import { noop } from "@buildtheearth/bot-utils"
 import TimedPunishment from "./TimedPunishment.entity.js"
-
-import GuildMember from "../struct/discord/GuildMember.js"
+import BotGuildMember from "../struct/discord/BotGuildMember.js"
 
 function getDuration(duration: number): string {
     if (duration === null) return "Indefinite"
@@ -36,13 +51,13 @@ function getDuration(duration: number): string {
 @typeorm.Entity({ name: "moderation_menus" })
 export default class ModerationMenu extends typeorm.BaseEntity {
     public static async createMenu(
-        message: Discord.Message,
+        message: Message,
         filterResponse: BannedWordObj[],
-        client: Client
+        client: BotClient
     ): Promise<ModerationMenu | undefined> {
         if (!message.member) return
         if (
-            GuildMember.hasRole(
+            BotGuildMember.hasRole(
                 message.member,
                 [
                     globalThis.client.roles.HELPER,
@@ -56,47 +71,32 @@ export default class ModerationMenu extends typeorm.BaseEntity {
 
         await message.delete().catch(noop)
 
-        const truePunishments = getMostSevereList(filterResponse, client)
+        if (message.channel.isSendable()) {
+            const tempMessage = await message.channel
+                .send(`<@${message.author.id}>, your message contained blocked words!`)
+                .catch(noop)
 
-        if (truePunishments[0].punishment_type === "DELETE") {
-            const embed = new Discord.EmbedBuilder()
-                .addFields(<Discord.EmbedField[]>[
-                    {
-                        name: "User",
-                        value: `<@${message.author.id}> (${message.author.id})`
-                    },
-                    {
-                        name: "Message",
-                        value: truncateString(
-                            message.content,
-                            1024,
-                            " (Check logs for the remaining content)"
-                        )
-                    },
-                    { name: "Trigger", value: truePunishments[0].word }
-                ])
-                .setColor(hexToRGB(client.config.colors.error))
-
-            const channel = (await client.channels.fetch(
-                client.config.logging.modLogs
-            )) as Discord.TextChannel
-            await channel.send({ embeds: [embed] })
-            return
+            setTimeout(async () => await tempMessage?.delete()?.catch(noop), 1500)
         }
+
+        let truePunishments = getMostSevereList(filterResponse, client)
 
         const existingMenu = await ModerationMenu.findOne({ member: message.author.id })
 
         if (existingMenu) {
             existingMenu.offenses += 1
-            const truePunishments = getMostSevereList(filterResponse, client)
+            let truePunishments = getMostSevereList(filterResponse, client)
+            truePunishments = truePunishments.filter(
+                word => word.punishment_type !== "DELETE"
+            )
             existingMenu.punishments.push(...truePunishments)
             existingMenu.punishments = _.uniqBy(existingMenu.punishments, "word")
             if (existingMenu.punishments[0].word)
                 existingMenu.current_word = existingMenu.punishments[0].word
             existingMenu.save()
 
-            const embed = new Discord.EmbedBuilder()
-                .addFields(<Discord.EmbedField[]>[
+            const embed = new EmbedBuilder()
+                .addFields(<EmbedField[]>[
                     {
                         name: "User",
                         value: `<@${existingMenu.member}> (${existingMenu.member})`
@@ -123,7 +123,12 @@ export default class ModerationMenu extends typeorm.BaseEntity {
                         )
                     },
                     { name: "Reason", value: existingMenu.punishments[0].reason },
-                    { name: "Trigger", value: existingMenu.punishments[0].word }
+                    {
+                        name: "Trigger",
+                        value: escapeMarkdown(existingMenu.punishments[0].word ?? "", {
+                            maskedLink: true
+                        })
+                    }
                 ])
                 .setColor(hexToRGB(client.config.colors.error))
 
@@ -144,34 +149,34 @@ export default class ModerationMenu extends typeorm.BaseEntity {
                     )}, Word is ${punishment.word}`,
                     value: punishment.word,
                     default: false
-                } as Discord.SelectMenuComponentOptionData
+                } as SelectMenuComponentOptionData
                 return punish
             })
 
             const row = [
-                new Discord.ActionRowBuilder<Discord.SelectMenuBuilder>().addComponents(
-                    new Discord.SelectMenuBuilder()
+                new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
+                    new StringSelectMenuBuilder()
                         .setCustomId(`modmenu.${existingMenu.member}.menu`)
                         .setMinValues(1)
                         .setMaxValues(1)
                         .addOptions(punishmentOptions)
                         .setPlaceholder("Select a punishment")
                 ),
-                new Discord.ActionRowBuilder<Discord.ButtonBuilder>().addComponents(
-                    new Discord.ButtonBuilder()
+                new ActionRowBuilder<ButtonBuilder>().addComponents(
+                    new ButtonBuilder()
                         .setCustomId(`modmenu.${existingMenu.member}.punish`)
-                        .setStyle(Discord.ButtonStyle.Primary)
+                        .setStyle(ButtonStyle.Danger)
                         .setLabel("Punish"),
-                    new Discord.ButtonBuilder()
+                    new ButtonBuilder()
                         .setCustomId(`modmenu.${existingMenu.member}.pardon`)
-                        .setStyle(Discord.ButtonStyle.Danger)
+                        .setStyle(ButtonStyle.Success)
                         .setLabel("Pardon")
                 )
             ]
 
             const channel = (await client.channels.fetch(
                 client.config.logging.modLogs
-            )) as Discord.TextChannel
+            )) as TextChannel
 
             const modMenuMessage = await channel.messages.fetch({
                 message: existingMenu.message,
@@ -184,6 +189,45 @@ export default class ModerationMenu extends typeorm.BaseEntity {
             return existingMenu
         }
 
+        if (truePunishments[0].punishment_type === "DELETE") {
+            const embed = new EmbedBuilder()
+                .addFields(<EmbedField[]>[
+                    {
+                        name: "User",
+                        value: `<@${message.author.id}> (${message.author.id})`
+                    },
+                    {
+                        name: "Message",
+                        value: truncateString(
+                            message.content,
+                            1024,
+                            " (Check logs for the remaining content)"
+                        )
+                    },
+                    {
+                        name: "Trigger",
+                        value: escapeMarkdown(truePunishments[0].word ?? "", {
+                            maskedLink: true
+                        })
+                    }
+                ])
+                .setColor(hexToRGB(client.config.colors.error))
+
+            const channel = (await client.channels.fetch(
+                client.config.logging.modLogs
+            )) as TextChannel
+            await channel.send({
+                content: `<@&${globalThis.client.roles.MODERATOR_ON_DUTY[0]}>`,
+                embeds: [embed]
+            })
+
+            return
+        }
+
+        truePunishments = truePunishments.filter(
+            word => word.punishment_type !== "DELETE"
+        )
+
         const modMenu = new ModerationMenu()
         modMenu.member = message.author.id
         modMenu.message_text = message.content
@@ -192,8 +236,8 @@ export default class ModerationMenu extends typeorm.BaseEntity {
         if (modMenu.punishments[0].word)
             modMenu.current_word = modMenu.punishments[0].word
 
-        const embed = new Discord.EmbedBuilder()
-            .addFields(<Discord.EmbedField[]>[
+        const embed = new EmbedBuilder()
+            .addFields(<EmbedField[]>[
                 { name: "User", value: `<@${modMenu.member}> (${modMenu.member})` },
                 {
                     name: "Message",
@@ -214,7 +258,12 @@ export default class ModerationMenu extends typeorm.BaseEntity {
                     )
                 },
                 { name: "Reason", value: modMenu.punishments[0].reason },
-                { name: "Trigger", value: modMenu.punishments[0].word }
+                {
+                    name: "Trigger",
+                    value: escapeMarkdown(modMenu.punishments[0].word ?? "", {
+                        maskedLink: true
+                    })
+                }
             ])
             .setColor(hexToRGB(client.config.colors.error))
 
@@ -226,36 +275,43 @@ export default class ModerationMenu extends typeorm.BaseEntity {
                 )}, Word is ${punishment.word}`,
                 value: punishment.word,
                 default: false
-            } as Discord.SelectMenuComponentOptionData
+            } as SelectMenuComponentOptionData
             return punish
         })
 
         const row = [
-            new Discord.ActionRowBuilder<Discord.SelectMenuBuilder>().addComponents(
-                new Discord.SelectMenuBuilder()
+            new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
+                new StringSelectMenuBuilder()
                     .setCustomId(`modmenu.${modMenu.member}.menu`)
                     .setMinValues(1)
                     .setMaxValues(1)
                     .addOptions(punishmentOptions)
                     .setPlaceholder("Select a punishment")
             ),
-            new Discord.ActionRowBuilder<Discord.ButtonBuilder>().addComponents(
-                new Discord.ButtonBuilder()
+            new ActionRowBuilder<ButtonBuilder>().addComponents(
+                new ButtonBuilder()
                     .setCustomId(`modmenu.${modMenu.member}.punish`)
-                    .setStyle(Discord.ButtonStyle.Danger)
+                    .setStyle(ButtonStyle.Danger)
                     .setLabel("Punish"),
-                new Discord.ButtonBuilder()
+                new ButtonBuilder()
                     .setCustomId(`modmenu.${modMenu.member}.pardon`)
-                    .setStyle(Discord.ButtonStyle.Success)
+                    .setStyle(ButtonStyle.Success)
                     .setLabel("Pardon")
             )
         ]
+
         //TODO: FINISH THIS
         const channel = (await client.channels.fetch(
             client.config.logging.modLogs
-        )) as Discord.TextChannel
+        )) as TextChannel
 
-        modMenu.message = (await channel.send({ embeds: [embed], components: row })).id
+        modMenu.message = (
+            await channel.send({
+                content: `<@&${globalThis.client.roles.MODERATOR_ON_DUTY[0]}>`,
+                embeds: [embed],
+                components: row
+            })
+        ).id
 
         modMenu.save()
 
@@ -264,8 +320,8 @@ export default class ModerationMenu extends typeorm.BaseEntity {
 
     public static async updateMenu(
         id: string,
-        interaction: Discord.SelectMenuInteraction,
-        client: Client
+        interaction: StringSelectMenuInteraction,
+        client: BotClient
     ): Promise<ModerationMenu | null> {
         const modMenu = await ModerationMenu.findOne({ member: id })
 
@@ -277,8 +333,8 @@ export default class ModerationMenu extends typeorm.BaseEntity {
 
         if (!punishment) return null
 
-        const embed = new Discord.EmbedBuilder()
-            .addFields(<Discord.EmbedField[]>[
+        const embed = new EmbedBuilder()
+            .addFields(<EmbedField[]>[
                 { name: "User", value: `<@${modMenu.member}> (${modMenu.member})` },
                 {
                     name: "Message",
@@ -295,7 +351,12 @@ export default class ModerationMenu extends typeorm.BaseEntity {
                     value: getDuration(punishment.duration ? punishment.duration : 0)
                 },
                 { name: "Reason", value: punishment.reason },
-                { name: "Trigger", value: punishment.word }
+                {
+                    name: "Trigger",
+                    value: escapeMarkdown(punishment.word ?? "", {
+                        maskedLink: true
+                    })
+                }
             ])
             .setColor(hexToRGB(client.config.colors.error))
 
@@ -306,9 +367,9 @@ export default class ModerationMenu extends typeorm.BaseEntity {
     }
     public static async punishPerson(
         id: string,
-        interaction: Discord.ButtonInteraction,
-        client: Client,
-        replyInteraction: Discord.ButtonInteraction
+        interaction: ButtonInteraction,
+        client: BotClient,
+        replyInteraction: ButtonInteraction
     ): Promise<void> {
         const messages = {
             alreadyPunished: "Invalid error message for context"
@@ -353,7 +414,7 @@ export default class ModerationMenu extends typeorm.BaseEntity {
 
         if (!interaction.guild) return
 
-        const member: Discord.GuildMember | null = await interaction.guild.members
+        const member: GuildMember | null = await interaction.guild.members
             .fetch({ user, cache: false })
             .catch(noop)
 
@@ -382,7 +443,7 @@ export default class ModerationMenu extends typeorm.BaseEntity {
         }
 
         if (member) {
-            if (GuildMember.hasRole(member, globalThis.client.roles.STAFF, client)) {
+            if (BotGuildMember.hasRole(member, globalThis.client.roles.STAFF, client)) {
                 replyInteraction.editReply({
                     content: client.messages.getMessage("isStaffBan", interaction.locale)
                 })
@@ -449,7 +510,7 @@ export default class ModerationMenu extends typeorm.BaseEntity {
         })
         await client.log(log)
 
-        const embed = new Discord.EmbedBuilder()
+        const embed = new EmbedBuilder()
             .addFields([
                 { name: "User", value: `<@${modMenu.member}> (${modMenu.member})` },
                 {
@@ -468,7 +529,7 @@ export default class ModerationMenu extends typeorm.BaseEntity {
             ])
             .setColor(hexToRGB(client.config.colors.success))
 
-        await (interaction.message as Discord.Message).edit({
+        await (interaction.message as Message).edit({
             embeds: [embed],
             components: []
         })
@@ -478,14 +539,14 @@ export default class ModerationMenu extends typeorm.BaseEntity {
 
     public static async pardon(
         id: string,
-        interaction: Discord.ButtonInteraction,
-        client: Client
+        interaction: ButtonInteraction,
+        client: BotClient
     ): Promise<void> {
         const modMenu = await ModerationMenu.findOne({ member: id })
 
         if (!modMenu) return
 
-        const embed = new Discord.EmbedBuilder()
+        const embed = new EmbedBuilder()
             .addFields([
                 { name: "User", value: `<@${modMenu.member}> (${modMenu.member})` },
                 {
@@ -504,7 +565,8 @@ export default class ModerationMenu extends typeorm.BaseEntity {
             ])
             .setColor(hexToRGB(client.config.colors.success))
 
-        await (interaction.message as Discord.Message).edit({
+        await (interaction.message as Message).edit({
+            content: `<@&${globalThis.client.roles.MODERATOR_ON_DUTY[0]}>`,
             embeds: [embed],
             components: []
         })
@@ -514,18 +576,18 @@ export default class ModerationMenu extends typeorm.BaseEntity {
 
     public static async pardonConfirm(
         id: string,
-        interaction: Discord.ButtonInteraction,
-        client: Client
+        interaction: ButtonInteraction,
+        client: BotClient
     ): Promise<void> {
         const components = [
-            new Discord.ActionRowBuilder<Discord.ButtonBuilder>().addComponents(
-                new Discord.ButtonBuilder()
+            new ActionRowBuilder<ButtonBuilder>().addComponents(
+                new ButtonBuilder()
                     .setCustomId(`yes.${interaction.id}.modmenu`)
-                    .setStyle(Discord.ButtonStyle.Danger)
+                    .setStyle(ButtonStyle.Danger)
                     .setLabel("Pardon"),
-                new Discord.ButtonBuilder()
+                new ButtonBuilder()
                     .setCustomId(`no.${interaction.id}.modmenu`)
-                    .setStyle(Discord.ButtonStyle.Success)
+                    .setStyle(ButtonStyle.Success)
                     .setLabel("No")
             )
         ]
@@ -533,10 +595,10 @@ export default class ModerationMenu extends typeorm.BaseEntity {
             content: "Are you sure you want to pardon this user?",
             components: components,
             fetchReply: true,
-            ephemeral: true
+            flags: MessageFlags.Ephemeral
         })
 
-        const interactionFunc = async (interactionCurr: Discord.Interaction) => {
+        const interactionFunc = async (interactionCurr: Interaction) => {
             if (
                 !(
                     interactionCurr.isButton() &&
@@ -577,28 +639,28 @@ export default class ModerationMenu extends typeorm.BaseEntity {
 
     public static async punishConfirm(
         id: string,
-        interaction: Discord.ButtonInteraction,
-        client: Client
+        interaction: ButtonInteraction,
+        client: BotClient
     ): Promise<void> {
         const components = [
-            new Discord.ActionRowBuilder<Discord.ButtonBuilder>().addComponents(
-                new Discord.ButtonBuilder()
+            new ActionRowBuilder<ButtonBuilder>().addComponents(
+                new ButtonBuilder()
                     .setCustomId(`yes.${interaction.id}.modmenu`)
-                    .setStyle(Discord.ButtonStyle.Danger)
+                    .setStyle(ButtonStyle.Danger)
                     .setLabel("Punish"),
-                new Discord.ButtonBuilder()
+                new ButtonBuilder()
                     .setCustomId(`no.${interaction.id}.modmenu`)
-                    .setStyle(Discord.ButtonStyle.Success)
+                    .setStyle(ButtonStyle.Success)
                     .setLabel("No")
             )
         ]
         const followMessage = await interaction.followUp({
             content: "Are you sure you want to punish this user?",
             components: components,
-            ephemeral: true
+            flags: MessageFlags.Ephemeral
         })
 
-        const interactionFunc = async (interactionCurr: Discord.Interaction) => {
+        const interactionFunc = async (interactionCurr: Interaction) => {
             if (
                 !(
                     interactionCurr.isButton() &&
@@ -667,7 +729,7 @@ export default class ModerationMenu extends typeorm.BaseEntity {
 
 function getMostSevereList(
     punishments: BannedWordObj[],
-    client: Client
+    client: BotClient
 ): bannedWordsOptions[] {
     const punishmentWords: bannedWordsOptions[] = []
     for (const punishment of punishments) {
@@ -676,7 +738,7 @@ function getMostSevereList(
         if (!word) return []
 
         punishmentWords.push({
-            word: punishment.base,
+            word: punishment.regex ? punishment.raw : punishment.base,
             punishment_type: word.punishment_type,
             duration: word.duration ? word.duration : null,
             reason: word.reason ? word.reason : undefined,

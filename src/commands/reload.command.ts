@@ -1,4 +1,4 @@
-import Client from "../struct/Client.js"
+import BotClient from "../struct/BotClient.js"
 import Args from "../struct/Args.js"
 import Command from "../struct/Command.js"
 
@@ -19,9 +19,9 @@ export default new Command({
             optionType: "STRING"
         }
     ],
-    async run(this: Command, client: Client, message: CommandMessage, args: Args) {
+    async run(this: Command, client: BotClient, message: CommandMessage, args: Args) {
         const name = args.consume("module")
-        const command = client.commands.search(name)
+        const command = client.customCommands.search(name)
         const handler = client.events.get(name)
         const config = name.toLowerCase() === "config"
         let file: string | null
@@ -42,8 +42,8 @@ export default new Command({
         let fullname: string | null = null
         if (command) {
             fullname = `\`${command.name}\` command`
-            await client.commands.unloadOne(command.name)
-            await client.commands.loadOne(command.name)
+            await client.customCommands.unloadOne(command.name)
+            await client.customCommands.loadOne(command.name)
         } else if (handler) {
             fullname = `\`${name}\` event handler`
             client.events.unregisterOne(name)

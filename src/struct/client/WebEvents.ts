@@ -1,17 +1,22 @@
 import { Client } from "discord.js"
+import BotClient from "../BotClient.js"
 import url from "url"
 import pathModule from "path"
 import fs from "fs"
 import { loadSyncJSON5 } from "@buildtheearth/bot-utils"
 
 export default class WebEvents {
-    client: Client
+    client: BotClient
 
     private objs: Map<string, any>
 
-    constructor(client: Client) {
+    constructor(client: BotClient) {
         this.client = client
         this.objs = new Map()
+    }
+
+    public static escape(message: string): string {
+        return message.toString().replaceAll("\n", "\\n").replaceAll('"', '\\"')
     }
 
     public async load(): Promise<void> {
@@ -35,7 +40,7 @@ export default class WebEvents {
     public fill(message: string, args: Record<string, any>): any {
         let toRet = JSON.stringify(this.objs.get(message))
         for (const key of Object.keys(args)) {
-            toRet = toRet.replace("${" + key + "}", args[key].toString())
+            toRet = toRet.replace("${" + key + "}", WebEvents.escape(args[key]))
         }
 
         return JSON.parse(toRet)

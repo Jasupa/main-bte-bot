@@ -9,7 +9,7 @@ export type ModpackImageSet = Partial<Record<ModpackImageKey, ModpackImageData>>
 
 @typeorm.Entity({ name: "modpack_images" })
 export default class ModpackImage extends typeorm.BaseEntity {
-    static readonly API_URL = "https://buildtheearth.net/api/modpack/images"
+    static readonly API_URL = "https://api.buildtheearth.net/api/v1/jsonstore/modpack"
 
     @typeorm.PrimaryGeneratedColumn()
     id!: number
@@ -78,7 +78,10 @@ export default class ModpackImage extends typeorm.BaseEntity {
 
         const response: Response = await fetch(this.API_URL, {
             method: "POST",
-            headers: { Authorization: `Bearer ${token}` },
+            headers: {
+                "Authorization": `Bearer ${token}`,
+                "Content-Type": "application/json"
+            },
             //Using json as I doubt the api supports JSON5 *yet*
             body: JSON.stringify(object)
         })

@@ -1,7 +1,7 @@
 <!-- markdownlint-disable -->
 <div align="center">
 
-<img width="128" src="https://buildtheearth.net/assets/img/site-logo-animated.gif" />
+<img width="128" src="https://github.com/BuildTheEarth/assets/blob/main/images/logos/logo.gif?raw=true" />
 
 # Main Bot
 
@@ -12,24 +12,23 @@ _The main discord bot for the BuildTheEarth Discord server._
 [![chat](https://img.shields.io/discord/706317564904472627.svg?color=768AD4&label=discord&logo=https%3A%2F%2Fdiscordapp.com%2Fassets%2F8c9701b98ad4372b58f13fd9f65f966e.svg)](https://discord.gg/buildtheearth)
 [![donate](https://img.shields.io/endpoint.svg?url=https%3A%2F%2Fshieldsio-patreon.vercel.app%2Fapi%3Fusername%3Dbuildtheearth%26type%3Dpatrons&style=flat)](https://patreon.com/buildtheearth)
 [![TypeScript](https://img.shields.io/badge/%3C%2F%3E-TypeScript-%230074c1.svg)](http://www.typescriptlang.org/)
-[![lines](https://img.shields.io/tokei/lines/github/buildtheearth/main-bot)](https://tenor.com/view/programming-crazy-hard-typing-mad-gif-7866344)
+[![lines](https://sloc.xyz/github/buildtheearth/main-bot)](https://tenor.com/view/programming-crazy-hard-typing-mad-gif-7866344)
 [![license: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![nps friendly](https://img.shields.io/badge/nps-friendly-blue.svg?style=flat)](https://www.npmjs.com/package/nps) 
-
+[![nps friendly](https://img.shields.io/badge/nps-friendly-blue.svg?style=flat)](https://www.npmjs.com/package/nps)
 
 </div>
 <!-- markdownlint-restore -->
 
-- [BuildTheEarth](#BuildTheEarth)
-- [Bot](#Bot)
-- [Rewrite](#Rewrite)
-- [Development](#Development)
-  - [Contributors](#Contributors)
-  - [Contributing](#Contributing)
-    - [Setup](#Setup)
-    - [Standards](#Standards)
-- [Changelog](#Changelog)
-- [License](#License)
+-   [BuildTheEarth](#BuildTheEarth)
+-   [Bot](#Bot)
+-   [Rewrite](#Rewrite)
+-   [Development](#Development)
+    -   [Contributors](#Contributors)
+    -   [Contributing](#Contributing)
+        -   [Setup](#Setup)
+        -   [Standards](#Standards)
+-   [Changelog](#Changelog)
+-   [License](#License)
 
 ## BuildTheEarth
 
@@ -48,12 +47,12 @@ This project originated as a complete rewrite of our servers old bot, an extensi
 
 ## Development
 
-- The bot is written in **[TypeScript][]**, a statically-typed superset of JavaScript;
-- It uses **[discord.js][]** for interacting with Discord's API;
-- **[TypeORM][]** for object–relational mapping;
-- And it follows object-oriented and modularization principles.
-- For version control, it follows a superset of the **[Conventional Commits][]** specification.
-- **[Docker][]** is used for containerization and deployment.
+-   The bot is written in **[TypeScript][]**, a statically-typed superset of JavaScript;
+-   It uses **[discord.js][]** for interacting with Discord's API;
+-   **[TypeORM][]** for object–relational mapping;
+-   And it follows object-oriented and modularization principles.
+-   For version control, it follows a superset of the **[Conventional Commits][]** specification.
+-   **[Docker][]** is used for containerization and deployment.
 
 ### Contributors
 
@@ -61,20 +60,23 @@ This project originated as a complete rewrite of our servers old bot, an extensi
 <!-- prettier-ignore-start -->
 <!-- markdownlint-disable -->
 <table>
-  <tr>
-    <td align="center"><a href="http://noahhusby.com"><img src="https://avatars3.githubusercontent.com/u/32528627?v=4?s=100" width="100px;" alt=""/><br /><sub><b>Noah Husby</b></sub></a><br /><a href="#projectManagement-noahhusby" title="Project Management">📆</a></td>
-    <td align="center"><a href="https://github.com/cAttte"><img src="https://avatars0.githubusercontent.com/u/26514199?v=4?s=100" width="100px;" alt=""/><br /><sub><b>cAttte</b></sub></a><br /><a href="#projectManagement-cAttte" title="Project Management">📆</a> <a href="https://github.com/buildtheearth/main-bot/commits?author=cAttte" title="Code">💻</a><a href="#maintenance-cAttte" title="Maintenance">🚧</a> <a href="#infra-cAttte" title="Infrastructure (Hosting, Build-Tools, etc)">🚇</a> <a href="#plugin-cAttte" title="Plugin/utility libraries">🔌</a> <a href="https://github.com/buildtheearth/main-bot/commits?author=cAttte" title="Documentation">📖</a> <a href="#ideas-cAttte" title="Ideas, Planning, & Feedback">🤔</a> </td>
-    <td align="center"><a href="https://github.com/XboxBedrock"><img src="https://avatars2.githubusercontent.com/u/68715625?v=4?s=100" width="100px;" alt=""/><br /><sub><b>XboxBedrock</b></sub></a><br /><a href="#projectManagement-XboxBedrock" title="Project Management">📆</a> <a href="https://github.com/buildtheearth/main-bot/commits?author=XboxBedrock" title="Code">💻</a> <a href="#maintenance-XboxBedrock" title="Maintenance">🚧</a> <a href="#infra-XboxBedrock" title="Infrastructure (Hosting, Build-Tools, etc)">🚇</a> <a href="https://github.com/buildtheearth/main-bot/commits?author=XboxBedrock" title="Documentation">📖</a> <a href="#ideas-XboxBedrock" title="Ideas, Planning, & Feedback">🤔</a></td>
-    <td align="center"><a href="https://github.com/arc25275"><img src="https://avatars2.githubusercontent.com/u/55003876?v=4?s=100" width="100px;" alt=""/><br /><sub><b>arc25275</b></sub></a><br /><a href="https://github.com/buildtheearth/main-bot/commits?author=arc25275" title="Code">💻</a> <a href="#maintenance-arc25275" title="Maintenance">🚧</a> <a href="#ideas-arc25275" title="Ideas, Planning, & Feedback">🤔</a></td>
-    <td align="center"><a href="https://github.com/mebrooks01"><img src="https://avatars.githubusercontent.com/u/39204478?v=4?s=100" width="100px;" alt=""/><br /><sub><b>Malachi Brooks</b></sub></a><br /><a href="https://github.com/buildtheearth/main-bot/commits?author=mebrooks01" title="Code">💻</a> <a href="#maintenance-mebrooks01" title="Maintenance">🚧</a> <a href="https://github.com/buildtheearth/main-bot/commits?author=mebrooks01" title="Documentation">📖</a> <a href="#ideas-mebrooks01" title="Ideas, Planning, & Feedback">🤔</a></td>
-    <td align="center"><a href="https://github.com/Mr-Smarty"><img src="https://avatars0.githubusercontent.com/u/69656599?v=4?s=100" width="100px;" alt=""/><br /><sub><b>Mr-Smarty</b></sub></a><br /><a href="https://github.com/buildtheearth/main-bot/commits?author=Mr-Smarty" title="Code">💻</a> <a href="#ideas-Mr-Smarty" title="Ideas, Planning, & Feedback">🤔</a></td>
-  </tr>
-  <tr>
-    <td align="center"><a href="http://sky.shiiyu.moe"><img src="https://avatars0.githubusercontent.com/u/43897385?v=4?s=100" width="100px;" alt=""/><br /><sub><b>metalcupcake5</b></sub></a><br /><a href="https://github.com/buildtheearth/main-bot/commits?author=metalcupcake5" title="Code">💻</a></td>
-    <td align="center"><a href="https://github.com/evilpauwse1"><img src="https://avatars3.githubusercontent.com/u/40669563?v=4?s=100" width="100px;" alt=""/><br /><sub><b>evil</b></sub></a><br /><a href="https://github.com/buildtheearth/main-bot/commits?author=evilpauwse1" title="Code">💻</a></td>
-    <td align="center"><a href="https://github.com/olivephio"><img src="https://avatars1.githubusercontent.com/u/76128526?v=4?s=100" width="100px;" alt=""/><br /><sub><b>olivephio</b></sub></a><br /><a href="#design-olivephio" title="Design">🎨</a> <a href="#ideas-olivephio" title="Ideas, Planning, & Feedback">🤔</a></td>
-    <td align="center"><a href="https://github.com/vicrobex"><img src="https://avatars1.githubusercontent.com/u/56770982?v=4?s=100" width="100px;" alt=""/><br /><sub><b>vicrobex</b></sub></a><br /><a href="#design-vicrobex" title="Design">🎨</a></td>
-  </tr>
+  <tbody>
+    <tr>
+              <td align="center" valign="top" width="16.66%"><a href="https://github.com/XboxBedrock"><img src="https://avatars2.githubusercontent.com/u/68715625?v=4?s=100" width="100px;" alt="XboxBedrock"/><br /><sub><b>XboxBedrock</b></sub></a><br /><a href="#projectManagement-XboxBedrock" title="Project Management">📆</a> <a href="https://github.com/BuildTheEarth/main-bot/commits?author=XboxBedrock" title="Code">💻</a> <a href="#maintenance-XboxBedrock" title="Maintenance">🚧</a> <a href="#infra-XboxBedrock" title="Infrastructure (Hosting, Build-Tools, etc)">🚇</a> <a href="#plugin-cAttte" title="Plugin/utility libraries">🔌</a> <a href="https://github.com/BuildTheEarth/main-bot/commits?author=XboxBedrock" title="Documentation">📖</a> <a href="#ideas-XboxBedrock" title="Ideas, Planning, & Feedback">🤔</a></td>
+      <td align="center" valign="top" width="16.66%"><a href="http://noahhusby.com"><img src="https://avatars3.githubusercontent.com/u/32528627?v=4?s=100" width="100px;" alt="Noah Husby"/><br /><sub><b>Noah Husby</b></sub></a><br /><a href="#projectManagement-noahhusby" title="Project Management">📆</a></td>
+      <td align="center" valign="top" width="16.66%"><a href="https://github.com/cAttte"><img src="https://avatars0.githubusercontent.com/u/26514199?v=4?s=100" width="100px;" alt="cAttte"/><br /><sub><b>cAttte</b></sub></a><br /><a href="#projectManagement-cAttte" title="Project Management">📆</a> <a href="https://github.com/BuildTheEarth/main-bot/commits?author=cAttte" title="Code">💻</a> <a href="#maintenance-cAttte" title="Maintenance">🚧</a> <a href="#infra-cAttte" title="Infrastructure (Hosting, Build-Tools, etc)">🚇</a> <a href="#plugin-cAttte" title="Plugin/utility libraries">🔌</a> <a href="https://github.com/BuildTheEarth/main-bot/commits?author=cAttte" title="Documentation">📖</a> <a href="#ideas-cAttte" title="Ideas, Planning, & Feedback">🤔</a></td>
+      <td align="center" valign="top" width="16.66%"><a href="https://github.com/arc25275"><img src="https://avatars2.githubusercontent.com/u/55003876?v=4?s=100" width="100px;" alt="arc25275"/><br /><sub><b>arc25275</b></sub></a><br /><a href="https://github.com/BuildTheEarth/main-bot/commits?author=arc25275" title="Code">💻</a> <a href="#maintenance-arc25275" title="Maintenance">🚧</a> <a href="#ideas-arc25275" title="Ideas, Planning, & Feedback">🤔</a></td>
+      <td align="center" valign="top" width="16.66%"><a href="https://github.com/mebrooks01"><img src="https://avatars.githubusercontent.com/u/39204478?v=4?s=100" width="100px;" alt="Malachi Brooks"/><br /><sub><b>Malachi Brooks</b></sub></a><br /><a href="https://github.com/BuildTheEarth/main-bot/commits?author=mebrooks01" title="Code">💻</a> <a href="#maintenance-mebrooks01" title="Maintenance">🚧</a> <a href="https://github.com/BuildTheEarth/main-bot/commits?author=mebrooks01" title="Documentation">📖</a> <a href="#ideas-mebrooks01" title="Ideas, Planning, & Feedback">🤔</a></td>
+      <td align="center" valign="top" width="16.66%"><a href="https://github.com/Mr-Smarty"><img src="https://avatars0.githubusercontent.com/u/69656599?v=4?s=100" width="100px;" alt="Mr-Smarty"/><br /><sub><b>Mr-Smarty</b></sub></a><br /><a href="https://github.com/BuildTheEarth/main-bot/commits?author=Mr-Smarty" title="Code">💻</a> <a href="#ideas-Mr-Smarty" title="Ideas, Planning, & Feedback">🤔</a></td>
+    </tr>
+    <tr>
+      <td align="center" valign="top" width="16.66%"><a href="http://sky.shiiyu.moe"><img src="https://avatars0.githubusercontent.com/u/43897385?v=4?s=100" width="100px;" alt="metalcupcake5"/><br /><sub><b>metalcupcake5</b></sub></a><br /><a href="https://github.com/BuildTheEarth/main-bot/commits?author=metalcupcake5" title="Code">💻</a></td>
+      <td align="center" valign="top" width="16.66%"><a href="https://github.com/evilpauwse1"><img src="https://avatars3.githubusercontent.com/u/40669563?v=4?s=100" width="100px;" alt="evil"/><br /><sub><b>evil</b></sub></a><br /><a href="https://github.com/BuildTheEarth/main-bot/commits?author=evilpauwse1" title="Code">💻</a></td>
+      <td align="center" valign="top" width="16.66%"><a href="https://github.com/olivephio"><img src="https://avatars1.githubusercontent.com/u/76128526?v=4?s=100" width="100px;" alt="olivephio"/><br /><sub><b>olivephio</b></sub></a><br /><a href="#design-olivephio" title="Design">🎨</a> <a href="#ideas-olivephio" title="Ideas, Planning, & Feedback">🤔</a></td>
+      <td align="center" valign="top" width="16.66%"><a href="https://github.com/vicrobex"><img src="https://avatars1.githubusercontent.com/u/56770982?v=4?s=100" width="100px;" alt="vicrobex"/><br /><sub><b>vicrobex</b></sub></a><br /><a href="#design-vicrobex" title="Design">🎨</a></td>
+      <td align="center" valign="top" width="16.66%"><a href="http://axolotlagatsuma.github.io"><img src="https://avatars.githubusercontent.com/u/154734794?v=4?s=100" width="100px;" alt="axolotl_"/><br /><sub><b>axolotl_</b></sub></a><br /><a href="#translation-axolotlagatsuma" title="Translation">🌍</a></td>
+    </tr>
+  </tbody>
 </table>
 
 <!-- markdownlint-restore -->
@@ -122,7 +124,7 @@ This bot is licensed under the [MIT License](license).
 [discord.js v13]: https://github.com/discordjs/discord.js/releases?q=13
 [typeorm]: https://typeorm.io/
 [docker]: https://www.docker.com/
-[Conventional Commits]: https://www.conventionalcommits.org/en/v1.0.0/
+[conventional commits]: https://www.conventionalcommits.org/en/v1.0.0/
 [pm2]: https://pm2.io/
 [docker]: https://docker.com/
 [prettier]: https://prettier.io/

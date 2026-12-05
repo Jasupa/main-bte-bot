@@ -1,12 +1,20 @@
-import typeorm from "typeorm"
-import Discord from "discord.js"
+import typeorm, { Migration } from "typeorm"
+import {
+    APIEmbed,
+    Client,
+    Collection,
+    GuildManager,
+    Message,
+    TextChannel,
+    User
+} from "discord.js"
 import EventList from "./client/EventList.js"
 import CommandList from "./client/CommandList.js"
 import ConfigManager from "./client/ConfigManager.js"
 import createLogger = require("@buildtheearth/bot-logger")
 import ActionLog from "../entities/ActionLog.entity.js"
 import Snippet from "../entities/Snippet.entity.js"
-import GuildManager from "./discord/GuildManager.js"
+import BotGuildManager from "./discord/BotGuildManager.js"
 import Response from "./discord/Response.js"
 import WebserverHandler from "./client/WebserverHandler.js"
 import BannedWord, { bannedTypes } from "../entities/BannedWord.entity.js"
@@ -24,10 +32,13 @@ import InteractionInfo from "../typings/InteractionInfo.js"
 import { Database } from "better-sqlite3"
 import ReactionRole from "../entities/ReactionRole.entity.js"
 import WebEvents from "./client/WebEvents.js"
+import AssetList from "./client/AssetList.js"
+import ComponentHandlersList from "./client/ComponentHandlersList.js"
+import ContextMenuCommandList from "./client/ContextMenuCommandList.js"
 
-export default class Client extends Discord.Client {
-    declare guilds: Discord.GuildManager
-    customGuilds = new GuildManager(this)
+export default class BotClient extends Client {
+    declare guilds: GuildManager
+    customGuilds = new BotGuildManager(this)
     db: typeorm.Connection | null = null
     // @ts-ignore weird issues with call signatures
     logger = createLogger({
@@ -36,12 +47,14 @@ export default class Client extends Discord.Client {
     config = new ConfigManager(this)
     events = new EventList(this)
     modals = new ModalList(this)
-    commands = new CommandList(this)
-    aliases = new Discord.Collection()
+    assets = new AssetList(this)
+    customCommands = new CommandList(this)
+    componentHandlers = new ComponentHandlersList(this)
+    aliases = new Collection()
     response = new Response(this)
     webserver = new WebserverHandler(this)
     filterWordsCached: { banned: bannedTypes; except: Array<string> } = {
-        banned: new Map<string, BannedWord>(),
+        banned: new Collection<string, BannedWord>(),
         except: new Array<string>()
     }
 
@@ -53,11 +66,13 @@ export default class Client extends Discord.Client {
     dutyScheduler = new DutyScheduler(this)
     messages = new Messages(this)
     placeholder = new PlaceholderHandler(this)
-    deletedMessages = new WeakSet<Discord.Message>()
+    deletedMessages = new WeakSet<Message>()
     roles: Record<string, string[]> = {}
     interactionInfo: Map<string, InteractionInfo> = new Map()
     reactionRoles: Map<string, ReactionRole> = new Map()
     webEvents = new WebEvents(this)
+    teamsCron: Cron | null = null
+    contextMenuCommandList = new ContextMenuCommandList(this)
 
     async initDatabase(): Promise<void> {
         const db = this.config.database
@@ -70,7 +85,7 @@ export default class Client extends Discord.Client {
             ],
             synchronize: true, //process.env.NODE_ENV !== "production",
             //TODO: Fix this after db updates
-            logging: "all", //process.env.NODE_ENV !== "production" ? "all" : false
+            logging: ["error", "migration", "info"], //process.env.NODE_ENV !== "production" ? "all" : false
             charset: "utf8mb4"
         }
 
@@ -121,6 +136,8 @@ export default class Client extends Discord.Client {
 
         this.filterWordsCached = await BannedWord.loadWords()
         this.placeholder.cache = await Placeholder.loadPlaceholders()
+        this.teamsCron = await Snippet.updaterInit()
+        this.reactionRoles = await ReactionRole.load(this)
     }
 
     login(): Promise<string> {
@@ -128,18 +145,18 @@ export default class Client extends Discord.Client {
     }
 
     async log(
-        log: ActionLog | Snippet | Placeholder | Discord.APIEmbed,
+        log: ActionLog | Snippet | Placeholder | APIEmbed,
         action?: "add" | "edit" | "delete",
-        executor?: Discord.User
+        executor?: User
     ): Promise<void> {
-        const channel: Discord.TextChannel | null = (await this.channels
+        const channel: TextChannel | null = (await this.channels
             .fetch(
                 log instanceof Snippet || log instanceof Placeholder
                     ? this.config.logging.snippetLogs
                     : this.config.logging.modLogs,
                 { force: true }
             )
-            .catch(() => null)) as Discord.TextChannel | null
+            .catch(() => null)) as TextChannel | null
         if (!channel) return
 
         if (log instanceof ActionLog) {

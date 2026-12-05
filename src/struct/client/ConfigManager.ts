@@ -1,7 +1,7 @@
 import path from "path"
 import JSON5 from "json5"
 import fs from "fs"
-import Client from "../Client.js"
+import BotClient from "../BotClient.js"
 import { SuggestionStatus } from "../../entities/Suggestion.entity.js"
 import { Action } from "../../entities/ActionLog.entity.js"
 import { EmojiIdentifierResolvable } from "discord.js"
@@ -36,10 +36,12 @@ export type LoggingConfig = {
 export type ImagesConfig = {
     bindPort: number
     bindAddress: string
+    apiUrl: string
+    baseUrl: string
 }
 
 export default class ConfigManager {
-    client: Client
+    client: BotClient
     prefix!: string
     appeal!: string
     vanity!: string
@@ -56,6 +58,7 @@ export default class ConfigManager {
     colors!: ColorPalette & { suggestions: SuggestionCategories }
     assets!: AssetList
     token!: string
+    clientSecret!: string
     modpackAuth!: string
     interKey!: string
     apiWhitelist!: string[]
@@ -63,8 +66,11 @@ export default class ConfigManager {
     submodules: Submodules
     envBindings: Record<string, string>
     suspiciousUsers!: string
+    websiteToken!: string
+    wmSocket!: string
+    oauthEnabled!: boolean
 
-    constructor(client: Client) {
+    constructor(client: BotClient) {
         this.client = client
         this.submodules = { messages: new MessagesConfig(this.client) }
         //sorry for the hacky stuff here, use self instead of this

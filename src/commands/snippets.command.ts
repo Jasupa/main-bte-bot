@@ -1,11 +1,19 @@
-import Client from "../struct/Client.js"
+import BotClient from "../struct/BotClient.js"
 import Args from "../struct/Args.js"
 import Command from "../struct/Command.js"
 import Snippet from "../entities/Snippet.entity.js"
 
 import languages from "../struct/client/iso6391.js"
-import GuildMember from "../struct/discord/GuildMember.js"
-import Discord from "discord.js"
+import GuildMember from "../struct/discord/BotGuildMember.js"
+import {
+    ActionRowBuilder,
+    ButtonBuilder,
+    ButtonStyle,
+    Interaction,
+    ButtonInteraction,
+    Message,
+    MessageFlags
+} from "discord.js"
 import CommandMessage from "../struct/CommandMessage.js"
 import { hexToNum } from "@buildtheearth/bot-utils"
 
@@ -227,7 +235,7 @@ export default new Command({
             ]
         }
     ],
-    async run(this: Command, client: Client, message: CommandMessage, args: Args) {
+    async run(this: Command, client: BotClient, message: CommandMessage, args: Args) {
         const rules = !!args.consumeIf(["rule", "rules"], "subsnippet")
 
         const teams = !!args.consumeIf(["team", "teams"], "subsnippet")
@@ -327,11 +335,11 @@ export default new Command({
                 }
             }
             if (snippetEmbeds.length <= 1) return message.send({ embeds: snippetEmbeds })
-            let row = new Discord.ActionRowBuilder<Discord.ButtonBuilder>().addComponents(
-                new Discord.ButtonBuilder()
+            let row = new ActionRowBuilder<ButtonBuilder>().addComponents(
+                new ButtonBuilder()
                     .setCustomId(`${message.id}.forwards`)
                     .setLabel(client.config.emojis.right.toString())
-                    .setStyle(Discord.ButtonStyle.Success)
+                    .setStyle(ButtonStyle.Success)
             )
             const sentMessage = await message.send({
                 embeds: [snippetEmbeds[0]],
@@ -341,7 +349,7 @@ export default new Command({
             let page = 1
             let old = 1
 
-            const interactionFunc = async (interaction: Discord.Interaction) => {
+            const interactionFunc = async (interaction: Interaction) => {
                 if (
                     !(
                         interaction.isButton() &&
@@ -354,48 +362,43 @@ export default new Command({
                 if (interaction.user.id !== message.member.id)
                     return interaction.reply({
                         content: message.messages.wrongUser,
-                        ephemeral: true
+                        flags: MessageFlags.Ephemeral
                     })
                 if (
-                    (interaction as Discord.ButtonInteraction).customId ===
+                    (interaction as ButtonInteraction).customId ===
                     `${message.id}.forwards`
                 )
                     page += 1
-                if (
-                    (interaction as Discord.ButtonInteraction).customId ===
-                    `${message.id}.back`
-                )
+                if ((interaction as ButtonInteraction).customId === `${message.id}.back`)
                     page -= 1
                 if (page === 1) {
-                    row =
-                        new Discord.ActionRowBuilder<Discord.ButtonBuilder>().addComponents(
-                            new Discord.ButtonBuilder()
-                                .setCustomId(`${message.id}.forwards`)
-                                .setLabel(client.config.emojis.right.toString())
-                                .setStyle(Discord.ButtonStyle.Success)
-                        )
+                    row = new ActionRowBuilder<ButtonBuilder>().addComponents(
+                        new ButtonBuilder()
+                            .setCustomId(`${message.id}.forwards`)
+                            .setLabel(client.config.emojis.right.toString())
+                            .setStyle(ButtonStyle.Success)
+                    )
                 } else if (page === snippetEmbeds.length) {
-                    row =
-                        new Discord.ActionRowBuilder<Discord.ButtonBuilder>().addComponents(
-                            new Discord.ButtonBuilder()
-                                .setCustomId(`${message.id}.back`)
-                                .setLabel(client.config.emojis.left.toString())
-                                .setStyle(Discord.ButtonStyle.Success)
-                        )
+                    row = new ActionRowBuilder<ButtonBuilder>().addComponents(
+                        new ButtonBuilder()
+                            .setCustomId(`${message.id}.back`)
+                            .setLabel(client.config.emojis.left.toString())
+                            .setStyle(ButtonStyle.Success)
+                    )
                 } else {
-                    row = new Discord.ActionRowBuilder<Discord.ButtonBuilder>()
+                    row = new ActionRowBuilder<ButtonBuilder>()
 
                         .addComponents(
-                            new Discord.ButtonBuilder()
+                            new ButtonBuilder()
                                 .setCustomId(`${message.id}.back`)
                                 .setLabel(client.config.emojis.left.toString())
-                                .setStyle(Discord.ButtonStyle.Success)
+                                .setStyle(ButtonStyle.Success)
                         )
                         .addComponents(
-                            new Discord.ButtonBuilder()
+                            new ButtonBuilder()
                                 .setCustomId(`${message.id}.forwards`)
                                 .setLabel(client.config.emojis.right.toString())
-                                .setStyle(Discord.ButtonStyle.Success)
+                                .setStyle(ButtonStyle.Success)
                         )
                 }
 
@@ -403,10 +406,10 @@ export default new Command({
                 old = page
 
                 const embed = snippetEmbeds[page - 1]
-                await (interaction as Discord.ButtonInteraction).update({
+                await (interaction as ButtonInteraction).update({
                     components: [row]
                 })
-                if (interaction.message instanceof Discord.Message) {
+                if (interaction.message instanceof Message) {
                     try {
                         await interaction.message.edit({ embeds: [embed] })
                     } catch {
@@ -483,132 +486,135 @@ export default new Command({
                 snippet.aliases.splice(snippet.aliases.indexOf(alias), 1)
                 await snippet.save()
                 return message.sendSuccessMessage(
-                    "removedAlias",
+                    "removeAlias",
                     alias,
                     name,
                     currType,
                     languageName
                 )
             }
-        }
-        const editPermissions = [
-            globalThis.client.roles.SUPPORT,
-            globalThis.client.roles.MANAGER,
-            globalThis.client.roles.PR_TRANSLATION_TEAM
-        ]
-        const deletePermissions = [
-            globalThis.client.roles.SUPPORT,
-            globalThis.client.roles.MANAGER
-        ]
-        if (
-            !GuildMember.hasRole(message.member, editPermissions, client) &&
-            subcommand !== "source"
-        )
-            return
-        const canDelete = GuildMember.hasRole(message.member, deletePermissions, client)
-        if (subcommand === "delete" && !canDelete) return
+        } else {
 
-        const name = args.consume("name").toLowerCase()
-        let language = args.consume("language").toLowerCase()
-        const languageName = languages.getName(language)
-        if (!name) return message.sendErrorMessage("noName")
-        if (!languageName && !teams) return message.sendErrorMessage("invalidSnippetLang")
-        if (languageName && teams) language = "en"
-        if (!languageName && teams) language = "en"
 
-        if (
-            !(
+            const editPermissions = [
+                globalThis.client.roles.SUPPORT,
+                globalThis.client.roles.MANAGER,
+                globalThis.client.roles.PR_TRANSLATION_TEAM
+            ]
+            const deletePermissions = [
+                globalThis.client.roles.SUPPORT,
+                globalThis.client.roles.MANAGER
+            ]
+            if (
+                !GuildMember.hasRole(message.member, editPermissions, client) &&
+                subcommand !== "source"
+            )
+                return
+            const canDelete = GuildMember.hasRole(message.member, deletePermissions, client)
+            if (subcommand === "delete" && !canDelete) return
+
+            const name = args.consume("name").toLowerCase()
+            let language = args.consume("language").toLowerCase()
+            const languageName = languages.getName(language)
+            if (!name) return message.sendErrorMessage("noName")
+            if (!languageName && !teams) return message.sendErrorMessage("invalidSnippetLang")
+            if (languageName && teams) language = "en"
+            if (!languageName && teams) language = "en"
+
+            if (
+                !(
+                    (subcommand === "add" && !subcommandGroup) ||
+                    (subcommand === "edit" && !subcommandGroup)
+                )
+            )
+                await message.continue()
+
+            const existingSnippet = await Snippet.findOne({
+                name: name,
+                language: language,
+                type: currType
+            })
+
+            if (
                 (subcommand === "add" && !subcommandGroup) ||
                 (subcommand === "edit" && !subcommandGroup)
-            )
-        )
-            await message.continue()
+            ) {
+                const body = args.consumeRest(["body"])
+                let snippet: Snippet | null = null
 
-        const existingSnippet = await Snippet.findOne({
-            name: name,
-            language: language,
-            type: currType
-        })
-
-        if (
-            (subcommand === "add" && !subcommandGroup) ||
-            (subcommand === "edit" && !subcommandGroup)
-        ) {
-            const body = args.consumeRest(["body"])
-            let snippet: Snippet | null = null
-
-            if (subcommand === "add") {
-                if (client.commands.search(name))
-                    return message.sendErrorMessage("alreadyInUse")
-                if (existingSnippet) return message.sendErrorMessage("alreadyExists")
-                if (rules) {
-                    if (Number.isNaN(Number(name))) {
-                        return message.sendErrorMessage("invalidRuleName")
+                if (subcommand === "add") {
+                    if (client.customCommands.search(name))
+                        return message.sendErrorMessage("alreadyInUse")
+                    if (existingSnippet) return message.sendErrorMessage("alreadyExists")
+                    if (rules) {
+                        if (Number.isNaN(Number(name))) {
+                            return message.sendErrorMessage("invalidRuleName")
+                        }
                     }
+                    if (!body) {
+                        const modalId = await message.showModal("snippet")
+                        return client.interactionInfo.set(modalId, {
+                            name: name,
+                            language: language,
+                            type: currType,
+                            subcommand: "add",
+                            modalType: "snippetmodal"
+                        })
+                    }
+                    snippet = new Snippet()
+                    snippet.name = name
+                    snippet.language = language
+                    snippet.aliases = []
+                    snippet.type = currType
+                } else if (subcommand === "edit") {
+                    if (!existingSnippet)
+                        return message.sendErrorMessage("nonexistantSnippet")
+                    if (!body) {
+                        const modalId = await message.showModal("snippet", {
+                            body: existingSnippet.body
+                        })
+                        return client.interactionInfo.set(modalId, {
+                            name: name,
+                            language: language,
+                            type: currType,
+                            subcommand: "edit",
+                            modalType: "snippetmodal",
+                            existingSnippet: existingSnippet
+                        })
+                    }
+                    if (existingSnippet.body === body)
+                        return message.sendErrorMessage("noChange")
+                    snippet = existingSnippet
                 }
-                if (!body) {
-                    const modalId = await message.showModal("snippet")
-                    return client.interactionInfo.set(modalId, {
-                        name: name,
-                        language: language,
-                        type: currType,
-                        subcommand: "add",
-                        modalType: "snippetmodal"
-                    })
-                }
-                snippet = new Snippet()
-                snippet.name = name
-                snippet.language = language
-                snippet.aliases = []
-                snippet.type = currType
-            } else if (subcommand === "edit") {
-                if (!existingSnippet)
-                    return message.sendErrorMessage("nonexistantSnippet")
-                if (!body) {
-                    const modalId = await message.showModal("snippet", {
-                        body: existingSnippet.body
-                    })
-                    return client.interactionInfo.set(modalId, {
-                        name: name,
-                        language: language,
-                        type: currType,
-                        subcommand: "edit",
-                        modalType: "snippetmodal",
-                        existingSnippet: existingSnippet
-                    })
-                }
-                if (existingSnippet.body === body)
-                    return message.sendErrorMessage("noChange")
-                snippet = existingSnippet
+
+                if (snippet) snippet.body = body
+                await snippet?.save()
+                const messageToSend =
+                    subcommand === "add"
+                        ? message.getMessage("addedSnippet", name, currType, language)
+                        : message.getMessage("editedSnippet", name, currType, language)
+                await message.sendSuccess(messageToSend)
+                if (snippet) await client.log(snippet, subcommand, message.member.user)
+            } else if (subcommand === "delete" && !subcommandGroup) {
+                if (!existingSnippet) return message.sendErrorMessage("snippetNotFound")
+
+                await existingSnippet.remove()
+                await message.sendSuccessMessage("deletedSnippet", name, currType, language)
+                await client.log(existingSnippet, "delete", message.member.user)
+            } else if (subcommand === "source" && !subcommandGroup) {
+                if (!existingSnippet) return message.sendErrorMessage("snippetNotFound")
+                await message.send({
+                    embeds: [
+                        {
+                            color: hexToNum(client.config.colors.info),
+                            description:
+                                `The **${existingSnippet.name}** ${currType} responds with ` +
+                                `the following text in ${languageName}:` +
+                                `\n\`\`\`\n${existingSnippet.body}\`\`\``
+                        }
+                    ]
+                })
             }
-
-            if (snippet) snippet.body = body
-            await snippet?.save()
-            const messageToSend =
-                subcommand === "add"
-                    ? message.getMessage("addedSnippet", name, currType, language)
-                    : message.getMessage("editedSnippet", name, currType, language)
-            await message.sendSuccess(messageToSend)
-            if (snippet) await client.log(snippet, subcommand, message.member.user)
-        } else if (subcommand === "delete" && !subcommandGroup) {
-            if (!existingSnippet) return message.sendErrorMessage("snippetNotFound")
-
-            await existingSnippet.remove()
-            await message.sendSuccessMessage("deletedSnippet", name, currType, language)
-            await client.log(existingSnippet, "delete", message.member.user)
-        } else if (subcommand === "source" && !subcommandGroup) {
-            if (!existingSnippet) return message.sendErrorMessage("snippetNotFound")
-            await message.send({
-                embeds: [
-                    {
-                        color: hexToNum(client.config.colors.info),
-                        description:
-                            `The **${existingSnippet.name}** ${currType} responds with ` +
-                            `the following text in ${languageName}:` +
-                            `\n\`\`\`\n${existingSnippet.body}\`\`\``
-                    }
-                ]
-            })
         }
     }
 })

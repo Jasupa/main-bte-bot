@@ -1,22 +1,29 @@
-import Discord from "discord.js"
+import {
+    ApplicationCommand,
+    ApplicationCommandPermissions,
+    ApplicationCommandPermissionsUpdateData,
+    ApplicationCommandPermissionType,
+    Collection,
+    EditApplicationCommandPermissionsMixin
+} from "discord.js"
 import Command from "../Command.js"
 import loadDir from "../../util/loadDir.util.js"
-import Client from "../Client.js"
-import CommandUtils from "../../util/CommandUtils.util.js"
-import Guild from "../discord/Guild.js"
-
+import BotClient from "../BotClient.js"
+import BotGuild from "../discord/BotGuild.js"
 import pathModule from "path"
 import url from "url"
 import TranslateUtils from "../../util/TranslateUtils.util.js"
+import commandToSlash from "../../util/commandUtils.util.js"
+import OAuthToken from "../../entities/OAuthToken.entity.js"
 
 interface PermsObj {
-    [name: string]: Discord.ApplicationCommandPermissionsUpdateData
+    [name: string]: ApplicationCommandPermissionsUpdateData
 }
 
-export default class CommandList extends Discord.Collection<string, Command> {
-    client: Client
+export default class CommandList extends Collection<string, Command> {
+    client: BotClient
 
-    constructor(client: Client) {
+    constructor(client: BotClient) {
         super()
         this.client = client
     }
@@ -29,17 +36,26 @@ export default class CommandList extends Discord.Collection<string, Command> {
             this
         )
 
+        const bearerToken = await OAuthToken.getToken()
+
+        if (bearerToken == null) {
+            this.client.logger?.warn(
+                "No OAuth token found, skipping command permission setup."
+            )
+        }
+
         //const oldCommands = await (await this.client.application.commands.fetch()).map((cmd) => cmd.name)
         const registerPermsMain: PermsObj = {}
         const registerPermsStaff: PermsObj = {}
         const registerCommands = []
+        const registerCommandGlobal = []
 
         for await (const command of commands.values()) {
             ///if (command.name in oldCommands ) continue
             //for (const tmp in command.aliases) if (tmp in oldCommands) continue
             let permsTemp: string[][]
-            const permsMain: Array<Discord.ApplicationCommandPermissions> = []
-            const permsStaff: Array<Discord.ApplicationCommandPermissions> = []
+            const permsMain: Array<ApplicationCommandPermissions> = []
+            const permsStaff: Array<ApplicationCommandPermissions> = []
             let isStringArr = false
             command.permission.forEach(value => (isStringArr = typeof value != "object"))
             const isStringArrFunc = (roles: string[] | string[][]): roles is string[] =>
@@ -47,54 +63,85 @@ export default class CommandList extends Discord.Collection<string, Command> {
             if (isStringArrFunc(command.permission)) permsTemp = [command.permission]
             else permsTemp = command.permission
             permsTemp.push(this.client.roles.BOT_DEVELOPER)
-            for await (const perm of permsTemp) {
+            for (const perm of permsTemp) {
                 let roleMain
                 let roleStaff
 
-                if (await this.client.customGuilds.main())
-                    roleMain = Guild.role(await this.client.customGuilds.main(), perm)
-                if (await this.client.customGuilds.staff())
-                    roleStaff = Guild.role(await this.client.customGuilds.staff(), perm)
+                if (this.client.customGuilds.main())
+                    roleMain = BotGuild.role(this.client.customGuilds.main(), perm)
+                if (this.client.customGuilds.staff())
+                    roleStaff = BotGuild.role(
+                        this.client.customGuilds.staff(),
+                        perm
+                    )
                 if (roleMain && permsTemp[0] != globalThis.client.roles.ANY)
                     permsMain.push({
                         id: roleMain.id,
-                        type: Discord.ApplicationCommandPermissionType.Role,
+                        type: ApplicationCommandPermissionType.Role,
                         permission: true
                     })
                 if (roleStaff && permsTemp[0] != globalThis.client.roles.ANY)
                     permsStaff.push({
                         id: roleStaff.id,
-                        type: Discord.ApplicationCommandPermissionType.Role,
+                        type: ApplicationCommandPermissionType.Role,
                         permission: true
                     })
             }
-            for await (const cmd of CommandUtils.commandToSlash(command)) {
+
+            //If the command isn't for everyone, restrict by default
+            if (!permsTemp.includes(globalThis.client.roles.ANY)) {
+                permsMain.push({
+                        id: this.client.customGuilds.main().roles.everyone.id,
+                        type: ApplicationCommandPermissionType.Role,
+                        permission: false
+                })
+
+                permsStaff.push({
+                        id: this.client.customGuilds.staff().roles.everyone.id,
+                        type: ApplicationCommandPermissionType.Role,
+                        permission: false
+                })
+            }
+
+            for await (const cmd of commandToSlash(command)) {
                 const pushCmd = cmd
                 //NOTE: Discord api major change hack fix
                 pushCmd.setDefaultPermission(true)
                 //if (permsTemp[0] == globalThis.client.roles.ANY)
                 //    pushCmd.setDefaultPermission(true)
-                registerCommands.push(pushCmd.toJSON())
-                if (
-                    (await this.client.customGuilds.staff()) &&
-                    permsTemp[0] != globalThis.client.roles.ANY
-                )
-                    registerPermsStaff[cmd.name] = {
-                        id: "",
-                        permissions: permsStaff,
-                        guildId: this.client.customGuilds.staff().id,
-                        applicationId: client.application?.id || ""
+
+                if (command.globalRegister) {
+                    const cmdJSON = pushCmd.toJSON()
+                    if (command.userInstallContext) {
+                        //https://discord.com/developers/docs/tutorials/developing-a-user-installable-app#step-2-setting-up-commands
+                        cmdJSON["integration_types"] = [0, 1]
+                        cmdJSON["contexts"] = [0, 1, 2]
                     }
-                if (
-                    (await this.client.customGuilds.main()) &&
-                    permsTemp[0] != globalThis.client.roles.ANY
-                )
-                    registerPermsMain[cmd.name] = {
-                        id: "",
-                        permissions: permsMain,
-                        guildId: this.client.customGuilds.main().id,
-                        applicationId: client.application?.id || ""
-                    }
+
+                    registerCommandGlobal.push(cmdJSON)
+                } else {
+                    registerCommands.push(pushCmd.toJSON())
+                    if (
+                        this.client.customGuilds.staff() &&
+                        permsTemp[0] != globalThis.client.roles.ANY
+                    )
+                        registerPermsStaff[cmd.name] = {
+                            id: "",
+                            permissions: permsStaff,
+                            guildId: this.client.customGuilds.staff().id,
+                            applicationId: client.application?.id || ""
+                        }
+                    if (
+                        this.client.customGuilds.main() &&
+                        permsTemp[0] != globalThis.client.roles.ANY
+                    )
+                        registerPermsMain[cmd.name] = {
+                            id: "",
+                            permissions: permsMain,
+                            guildId: this.client.customGuilds.main().id,
+                            applicationId: client.application?.id || ""
+                        }
+                }
             }
         }
         if (this.client.customGuilds.main()) {
@@ -103,10 +150,39 @@ export default class CommandList extends Discord.Collection<string, Command> {
                 .commands.set(registerCommands)
             for (const cmd of commands.values())
                 if (registerPermsMain[cmd.name]) registerPermsMain[cmd.name].id = cmd.id
-            //await this.client.customGuilds.main().commands.permissions.set({
-            //    fullPermissions: Object.values(registerPermsMain)
-            //})
+
+            if (bearerToken != null) {
+                const permsToSet = Object.values(registerPermsMain)
+                console.log("yahoo")
+                // Run permission updates in background to avoid blocking the main flow
+                void (async () => {
+                    try {
+                        this.client.logger?.info(
+                            "Setting application command permissions (main)..."
+                        )
+                        await Promise.all(
+                            permsToSet.map(permission =>
+                                this.client.application?.commands.permissions.set({
+                                    token: bearerToken,
+                                    guild: permission.guildId,
+                                    command: permission.id,
+                                    permissions: permission.permissions
+                                })
+                            )
+                        )
+                        this.client.logger?.info(
+                            "Set application command permissions (main)."
+                        )
+                    } catch (e: any) {
+                        this.client.logger?.error(
+                            `Failed to set application command permissions (main): ${e}`
+                        )
+                    }
+                })()
+            }
             //NOTE: Discord disabled the endpoint with 0 notice
+            //Yeah no discord messed up the endpoint, I don't want auth
+            //Maybe one day i'll do an oauth redirect flow but not today
         }
 
         if (this.client.customGuilds.staff()) {
@@ -115,11 +191,41 @@ export default class CommandList extends Discord.Collection<string, Command> {
                 .commands.set(registerCommands)
             for (const cmd of commands.values())
                 if (registerPermsStaff[cmd.name]) registerPermsStaff[cmd.name].id = cmd.id
-            // await this.client.customGuilds.staff().commands.permissions.set({
-            //    fullPermissions: Object.values(registerPermsStaff)
-            //})
-            //NOTE: Discord disabled the endpoint with 0 notice
+
+            if (bearerToken != null) {
+                const permsToSetStaff = Object.values(registerPermsStaff)
+                void (async () => {
+                    try {
+                        this.client.logger?.info(
+                            "Setting application command permissions (staff)..."
+                        )
+                        await Promise.all(
+                            permsToSetStaff.map(permission =>
+                                this.client.application?.commands.permissions.set({
+                                    token: bearerToken,
+                                    guild: permission.guildId,
+                                    command: permission.id,
+                                    permissions: permission.permissions
+                                })
+                            )
+                        )
+                        this.client.logger?.info(
+                            "Set application command permissions (staff)."
+                        )
+                    } catch (e: any) {
+                        this.client.logger?.error(
+                            `Failed to set application command permissions (staff): ${e}`
+                        )
+                    }
+                })()
+            }
         }
+
+        await this.client.application?.commands.set(registerCommandGlobal)
+
+        await this.client.contextMenuCommandList.load()
+
+        await this.client.contextMenuCommandList.register(bearerToken)
     }
 
     search(name: string): Command | undefined {
@@ -176,8 +282,8 @@ export default class CommandList extends Discord.Collection<string, Command> {
     }
 
     async loadOne(name: string): Promise<void> {
-        let registerPermsMain: Discord.ApplicationCommandPermissions[] | null = null
-        let registerPermsStaff: Discord.ApplicationCommandPermissions[] | null = null
+        let registerPermsMain: ApplicationCommandPermissions[] | null = null
+        let registerPermsStaff: ApplicationCommandPermissions[] | null = null
 
         const registerCommands = []
         const path =
@@ -186,8 +292,8 @@ export default class CommandList extends Discord.Collection<string, Command> {
         const command: Command = (await import(path)).default
         this.set(command.name, command)
         let permsTemp: string[][]
-        const permsMain: Array<Discord.ApplicationCommandPermissions> = []
-        const permsStaff: Array<Discord.ApplicationCommandPermissions> = []
+        const permsMain: Array<ApplicationCommandPermissions> = []
+        const permsStaff: Array<ApplicationCommandPermissions> = []
         let isStringArr = false
         command.permission.forEach(value => (isStringArr = typeof value != "object"))
         const isStringArrFunc = (roles: string[] | string[][]): roles is string[] =>
@@ -196,23 +302,23 @@ export default class CommandList extends Discord.Collection<string, Command> {
         else permsTemp = command.permission
         permsTemp.push(this.client.roles.BOT_DEVELOPER)
         for await (const perm of permsTemp) {
-            const roleMain = Guild.role(await this.client.customGuilds.main(), perm)
-            const roleStaff = Guild.role(await this.client.customGuilds.staff(), perm)
+            const roleMain = BotGuild.role(await this.client.customGuilds.main(), perm)
+            const roleStaff = BotGuild.role(await this.client.customGuilds.staff(), perm)
             if (roleMain)
                 permsMain.push({
                     id: roleMain.id,
-                    type: Discord.ApplicationCommandPermissionType.Role,
+                    type: ApplicationCommandPermissionType.Role,
                     permission: true
                 })
             if (roleStaff)
                 permsStaff.push({
                     id: roleStaff.id,
-                    type: Discord.ApplicationCommandPermissionType.Role,
+                    type: ApplicationCommandPermissionType.Role,
                     permission: true
                 })
         }
 
-        for await (const cmd of CommandUtils.commandToSlash(command)) {
+        for await (const cmd of commandToSlash(command)) {
             const pushCmd = cmd
             if (permsTemp[0] == globalThis.client.roles.ANY)
                 pushCmd.setDefaultPermission(true)
@@ -230,29 +336,37 @@ export default class CommandList extends Discord.Collection<string, Command> {
         }
 
         if (this.client.customGuilds.main()) {
-            for (const cmd of registerCommands) {
-                const commandRegistered: Discord.ApplicationCommand =
-                    //@ts-ignore
-                    await this.client.customGuilds.main().commands.create(cmd)
-                if (registerPermsMain !== null)
-                    await commandRegistered.permissions.set({
-                        permissions: registerPermsMain,
-                        token: client.token || ""
-                    })
-            }
+            await Promise.all(
+                registerCommands.map(async cmd => {
+                    const commandRegistered: ApplicationCommand =
+                        //@ts-ignore
+                        await this.client.customGuilds.main().commands.create(cmd)
+                    if (registerPermsMain !== null) {
+                        await commandRegistered.permissions.set({
+                            permissions: registerPermsMain,
+                            token: this.client.token || ""
+                        })
+                    }
+                    return commandRegistered
+                })
+            )
         }
 
         if (this.client.customGuilds.staff()) {
-            for (const cmd of registerCommands) {
-                const commandRegistered: Discord.ApplicationCommand =
-                    //@ts-ignore
-                    await this.client.customGuilds.staff().commands.create(cmd)
-                if (registerPermsStaff !== null)
-                    await commandRegistered.permissions.set({
-                        permissions: registerPermsStaff,
-                        token: client.token || ""
-                    })
-            }
+            await Promise.all(
+                registerCommands.map(async cmd => {
+                    const commandRegistered: ApplicationCommand =
+                        //@ts-ignore
+                        await this.client.customGuilds.staff().commands.create(cmd)
+                    if (registerPermsStaff !== null) {
+                        await commandRegistered.permissions.set({
+                            permissions: registerPermsStaff,
+                            token: this.client.token || ""
+                        })
+                    }
+                    return commandRegistered
+                })
+            )
         }
     }
 }

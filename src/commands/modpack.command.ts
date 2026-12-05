@@ -1,19 +1,21 @@
-import Client from "../struct/Client.js"
+import BotClient from "../struct/BotClient.js"
 import Args from "../struct/Args.js"
 import Command from "../struct/Command.js"
 import ModpackImage, { ModpackImageKey } from "../entities/ModpackImage.entity.js"
 
 import CommandMessage from "../struct/CommandMessage.js"
-import JSON5 from "json5"
 import fetch from "node-fetch"
 import sizeOf from "buffer-image-size"
-import { isURL } from "@buildtheearth/bot-utils"
+import { hexToNum, isURL } from "@buildtheearth/bot-utils"
 
 export default new Command({
     name: "modpack",
     aliases: ["mp"],
     description: "Manage the modpack's background images.",
-    permission: globalThis.client.roles.MANAGER,
+    permission: [
+        globalThis.client.roles.MANAGER,
+        globalThis.client.roles.BUILDER_COUNCIL
+    ],
     subcommands: [
         {
             name: "list",
@@ -69,7 +71,7 @@ export default new Command({
             description: "Get the URL to the modpack API."
         }
     ],
-    async run(this: Command, client: Client, message: CommandMessage, args: Args) {
+    async run(this: Command, client: BotClient, message: CommandMessage, args: Args) {
         const subcommand = args.consumeSubcommand().toLowerCase()
         if (!this.subcommands?.map(sub => sub.name).includes(subcommand))
             return message.sendErrorMessage("specifySubcommand")
@@ -89,11 +91,17 @@ export default new Command({
             const queue = format("queue")
             const store = format("store")
 
-            message.sendSuccess({
-                author: { name: "Image list" },
-                fields: [
-                    { name: "Queue", value: queue },
-                    { name: "Store", value: store }
+            message.send({
+                embeds: [
+                    {
+                        author: { name: "Image list" },
+                        description: "### Queue\n" + queue,
+                        color: hexToNum(client.config.colors.success)
+                    },
+                    {
+                        description: "### Store\n" + store,
+                        color: hexToNum(client.config.colors.success)
+                    }
                 ]
             })
         } else if (subcommand === "set") {
@@ -124,7 +132,7 @@ export default new Command({
             if (!isImage) return message.sendErrorMessage("pleaseImage")
 
             const dimensions = sizeOf(buff)
-            if (dimensions.width / dimensions.height !== 16 / 9)
+            if (dimensions.width / dimensions.height !== 16 / 9 && key !== "logo")
                 return message.sendErrorMessage("not16To9")
 
             const image = new ModpackImage()
@@ -152,7 +160,7 @@ export default new Command({
             await message.continue()
 
             const { body } = await ModpackImage.fetch()
-            const code = `\`\`\`${JSON5.stringify(body, null, 2)}\`\`\``
+            const code = `\`\`\`${JSON.stringify(body, null, 2)}\`\`\``
             await message.sendSuccessMessage("updatedJsonData", code)
         } else if (subcommand === "push") {
             await message.continue()
@@ -169,7 +177,7 @@ export default new Command({
                 await image.save()
             }
 
-            await ModpackImage.post(client.config.modpackAuth)
+            await ModpackImage.post(client.config.websiteToken)
             await message.sendSuccessMessage("pushedChanges")
         } else if (subcommand === "url") {
             await message.sendSuccess(ModpackImage.API_URL)

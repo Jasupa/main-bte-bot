@@ -1,4 +1,4 @@
-FROM node:16.16-alpine3.15
+FROM node:25-alpine
 
 WORKDIR /etc/buildtheearth/main-bot
 
@@ -16,5 +16,5 @@ ENV IN_DOCKER yes
 
 #Please edit this to your images webserver port
 #EXPOSE 8080
-CMD ["node", "dist/index.js"]
+CMD ["node", "--inspect=0.0.0.0:9229", "dist/index.js"]
 #CMD ["sh", "scripts/dumb.sh"]
