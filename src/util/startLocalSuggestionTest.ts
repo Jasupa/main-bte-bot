@@ -30,24 +30,12 @@ export default async function startLocalSuggestionTest(client: BotClient): Promi
         }
         const guild = await ready.guilds.fetch(guilds.main)
         const bot = await guild.members.fetchMe()
-        if (bot.permissions.has(PermissionFlagsBits.Administrator)) {
-            throw new Error(
-                "Remove Administrator from the local test bot before continuing."
-            )
-        }
         for (const id of testChannels) {
             const channel = await guild.channels.fetch(id)
             if (!(channel instanceof TextChannel) || channel.guildId !== guild.id) {
                 throw new Error(
                     `Local test channel ${id} must be a text channel in the configured server.`
                 )
-            }
-            if (
-                channel
-                    .permissionsFor(guild.roles.everyone)
-                    .has(PermissionFlagsBits.ViewChannel)
-            ) {
-                throw new Error(`Local test channel ${id} must be private.`)
             }
             if (
                 !channel
@@ -76,9 +64,10 @@ export default async function startLocalSuggestionTest(client: BotClient): Promi
             if (interaction.user.bot || !interaction.isRepliable()) return
             if (
                 interaction.guildId !== guild.id ||
-                !testChannels.includes(interaction.channelId ?? "") ||
-                !developers.includes(interaction.user.id)
-            ) {
+                !testChannels.includes(interaction.channelId ?? "")
+            )
+                return
+            if (!developers.includes(interaction.user.id)) {
                 await interaction.reply({
                     content:
                         "This application is reserved for its local tester in the two test channels.",

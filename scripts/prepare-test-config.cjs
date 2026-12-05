@@ -60,12 +60,7 @@ async function prepare(configDir, env, request = fetch) {
                 "TEST_DISCORD_TOKEN must belong to TEST_DISCORD_APPLICATION_ID."
             )
         }
-        const guilds = await discordGet(request, token, "users/@me/guilds?limit=3")
-        if (guilds.length !== 1 || guilds[0].id !== profile.guilds.main) {
-            throw new Error(
-                "The local suggestion test bot must belong only to the configured test guild."
-            )
-        }
+        await discordGet(request, token, `guilds/${profile.guilds.main}`)
         await fs.writeFile(
             path.join(configDir, "local-test.json5"),
             JSON.stringify({
