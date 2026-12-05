@@ -4,7 +4,7 @@ The bot runs on one Docker host. Reviewers use their own Discord accounts in the
 
 ## Discord access and configuration
 
-1. Reuse **Main Testing** (`730642056564834346`) and **Staff Testing** (`1459394081041158371`) if the project still controls them. Otherwise create two private servers and update `guilds.main` and `guilds.staff` in the test config. Create separate invites for the reviewers and give their own accounts the Discord Administrator permission on those servers. Assign the corresponding `ADMIN` roles and any feature roles from the test config. For PR #386, assign `SUGGESTION_DASHBOARD` and configure `suggestionDashboard.channelId` in **Staff Testing**.
+1. Reuse **Main Testing** (`730642056564834346`) and **Staff Testing** (`1459394081041158371`) if the project still controls them. Otherwise create two private servers and update `guilds.main` and `guilds.staff` in the test config. Create separate invites for the reviewers and give their own accounts the Discord Administrator permission on those servers. Assign the corresponding `ADMIN` roles and any feature roles from the test config. For PR #386, assign `SUGGESTION_DASHBOARD`, enable `suggestionDashboard.enabled`, and configure `suggestionDashboard.channels.main` and `suggestionDashboard.channels.staff`.
 2. Create a dedicated test Discord application. Enable **Server Members Intent** and **Message Content Intent**. Install it in both test servers with the `bot` and `applications.commands` scopes. On the disposable test servers the bot needs permission to manage channels, roles, messages and threads for moderation and suggestion tests. Keep its highest role above roles that it must manage. Verify both guilds are visible to the bot.
 3. Configure the channel and role IDs in [the test config template](../config/_test-config.json5). Create a suggestions and a discussion channel in each guild, and fill in the logging channel IDs. Use the channel types required by the feature under review. Existing role maps for the test guilds are inherited, and the `roles` entries in the test config override them. For new guilds, add role mappings for the features you plan to exercise.
 
@@ -12,7 +12,7 @@ Share invites and role assignments with reviewers through the project's private 
 
 ## Infisical and the Docker host
 
-Create a separate Infisical environment with slug `test` and folder `/main-bot`. Grant the test host identity read access to that folder. Store these values there.
+Use a dedicated Infisical project for testing. Create an environment with slug `test` and folder `/main-bot`. If the plan has reached its environment limit, use `dev` in that dedicated project and set `INFISICAL_ENVIRONMENT=dev` below. Grant the test host identity read access to the folder and store these values there.
 
 | Secret | Value |
 | --- | --- |
@@ -25,8 +25,9 @@ Install Docker with Compose and the [Infisical CLI](https://infisical.com/docs/c
 
 ```bash
 export INFISICAL_PROJECT_ID='<test project ID>'
+export INFISICAL_ENVIRONMENT=test
 test_compose() {
-    infisical secrets-manager run --projectId="$INFISICAL_PROJECT_ID" --env=test --path=/main-bot -- \
+    infisical secrets-manager run --projectId="$INFISICAL_PROJECT_ID" --env="$INFISICAL_ENVIRONMENT" --path=/main-bot -- \
         docker compose -f compose.test.yml "$@"
 }
 
@@ -40,6 +41,8 @@ Look for `Connected to database`, `Logged in to Discord`, and `Loaded interactio
 ## Admin access and an old database
 
 Grant database testers host access through the project’s usual access mechanism, or have the operator run their reset and restore. The schema account can change or drop tables in `main_bot_test`. Keep the instance administrator credential in Infisical for operations that require it. MariaDB uses the passwords on initial volume creation. For an existing volume, rotate the MariaDB accounts before updating Infisical, or recreate the disposable volume.
+
+A reviewer with access to the Compose host can run `test_compose exec test-db mariadb --user=main_bot_test --password main_bot_test` and enter `TEST_DB_PASSWORD` from Infisical. The host operator can use `test_compose exec test-db mariadb --user=root --password` with `TEST_DB_ADMIN_PASSWORD` for instance administration.
 
 Use a sanitized SQL dump with secrets, personal data and pending effects such as reminders or punishments removed. Keep the legacy schema and representative records. Export the dump without `CREATE DATABASE`, `USE`, or cross-schema statements, and remap Discord IDs where an end-to-end feature needs them. Keep the source dump outside the checkout. The bot applies TypeORM schema synchronization during startup, so load the snapshot before starting the bot.
 
@@ -70,3 +73,9 @@ test_compose logs -f bot
 ```
 
 To roll back the image, unset `TEST_BOT_IMAGE` and run `test_compose up -d bot`. Restore the test database snapshot as well if the PR changed its schema or data.
+
+## Review handoff
+
+The host operator shares the test Discord invites or channel links, the commit SHA deployed, and the fixture loaded. Give reviewers the role assignments needed to exercise the PR and confirm how they can reset the database or reach the operator. Record the result of a clean boot and a legacy-snapshot restore when the PR affects stored data. The reviewer only needs Discord to exercise the bot.
+
+For PR #386, the [Suggestion Panel preview](https://github.com/Jasupa/main-bte-bot/blob/test-pr-386/docs/test-environment.md#local-suggestion-panel-test-with-your-own-bot) supports the two designated test channels in one guild. Use it with a dedicated test app to verify that Main only displays Main suggestions, Staff can browse both sources, and the weekly publication is available from Staff. A local preview is available only while its operator keeps the host and bot running.
