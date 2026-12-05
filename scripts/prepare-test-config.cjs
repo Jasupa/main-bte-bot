@@ -39,14 +39,10 @@ async function prepare(configDir, env, request = fetch) {
         user: "main_bot_test",
         pass: password
     }
-    if (env.TEST_DISCORD_APPLICATION_ID || env.TEST_DISCORD_OPERATOR_ID) {
+    if (env.TEST_DISCORD_APPLICATION_ID) {
         const applicationId = requireId(
             env.TEST_DISCORD_APPLICATION_ID,
             "TEST_DISCORD_APPLICATION_ID"
-        )
-        const operatorId = requireId(
-            env.TEST_DISCORD_OPERATOR_ID,
-            "TEST_DISCORD_OPERATOR_ID"
         )
         const profile = JSON5.parse(
             await fs.readFile(
@@ -68,7 +64,6 @@ async function prepare(configDir, env, request = fetch) {
                 ...profile,
                 token,
                 database,
-                developers: [operatorId],
                 reactionRoles: {}
             }),
             { mode: 0o600 }

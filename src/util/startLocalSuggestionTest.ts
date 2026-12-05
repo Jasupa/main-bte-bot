@@ -1,12 +1,13 @@
-import { Events, MessageFlags, PermissionFlagsBits, TextChannel } from "discord.js"
+import { Events, PermissionFlagsBits, TextChannel } from "discord.js"
 import type BotClient from "../struct/BotClient.js"
 import commandToSlash from "./commandUtils.util.js"
 
 export default async function startLocalSuggestionTest(client: BotClient): Promise<void> {
     client.localSuggestionTest = true
     await client.config.load("local-test.json5")
-    const { guilds, suggestions, developers } = client.config
-    client.roles = { ANY: [guilds.main], SUGGESTION_DASHBOARD: [] }
+    const { guilds, suggestions } = client.config
+    const everyone = [guilds.main]
+    client.roles = { ANY: everyone, SUGGESTION_DASHBOARD: everyone }
 
     const [suggest, dashboard, interactions] = await Promise.all([
         import("../commands/suggest.command.js"),
@@ -67,14 +68,6 @@ export default async function startLocalSuggestionTest(client: BotClient): Promi
                 !testChannels.includes(interaction.channelId ?? "")
             )
                 return
-            if (!developers.includes(interaction.user.id)) {
-                await interaction.reply({
-                    content:
-                        "This application is reserved for its local tester in the two test channels.",
-                    flags: MessageFlags.Ephemeral
-                })
-                return
-            }
             await interactions.default.call(client, interaction)
         })
         client.logger.info(
