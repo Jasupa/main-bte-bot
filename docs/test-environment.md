@@ -10,8 +10,9 @@ The local profile uses [Main Testing](https://discord.com/channels/7063175649044
 
    ```powershell
    $env:INFISICAL_PROJECT_ID = '<your Infisical project ID>'
+   $env:INFISICAL_ENVIRONMENT = 'dev'  # Use 'test' if you created a separate test environment.
    function test_compose {
-       $infisicalArgs = @('secrets-manager', 'run', "--projectId=$env:INFISICAL_PROJECT_ID", '--env=test', '--path=/main-bot', '--', 'docker', 'compose', '-f', 'compose.test.yml') + $args
+       $infisicalArgs = @('secrets-manager', 'run', "--projectId=$env:INFISICAL_PROJECT_ID", "--env=$env:INFISICAL_ENVIRONMENT", '--path=/main-bot', '--', 'docker', 'compose', '-f', 'compose.test.yml') + $args
        if ($MyInvocation.ExpectingInput) {
            $input | infisical @infisicalArgs
        } else {
@@ -32,7 +33,7 @@ For a database admin session, run `test_compose exec test-db mariadb --user=root
 Get-Content -Raw 'C:\path\to\sanitized-legacy.sql' | test_compose exec -T test-db sh -ec 'MYSQL_PWD="$MARIADB_PASSWORD" exec mariadb --user="$MARIADB_USER" "$MARIADB_DATABASE"'
 ```
 
-The preview checkout contains local test setup. The product pull request can go through normal review and deployment using the production bot's existing configuration.
+The production deployment uses its existing configuration. The local profile is selected only when `TEST_DISCORD_APPLICATION_ID` is set.
 
 ## Shared Discord test environment on separate servers
 
@@ -90,6 +91,7 @@ test_compose up -d --wait test-db
 test_compose exec -T test-db sh -ec \
     'MYSQL_PWD="$MARIADB_PASSWORD" exec mariadb --user="$MARIADB_USER" "$MARIADB_DATABASE"' \
     < /secure/sanitized-legacy.sql
+test_compose run --rm --no-deps bot sh -ec 'node scripts/prepare-test-config.cjs && npm start migrate_suggestion_dashboard'
 test_compose up -d bot
 test_compose logs -f bot
 ```
@@ -98,7 +100,7 @@ Before and after startup, compare row counts and a few representative records in
 
 ## Deploy a reviewed PR revision
 
-On the shared host, use a throwaway checkout of the reviewed PR revision integrated with the test-environment branch. Use a commit-specific image tag and run Compose from the trusted deployment checkout. The PR image receives the test bot token and the schema-scoped database password, so review the exact revision before deployment. Both the base image and the PR image use the same test Discord application and database volume.
+On the shared host, use a throwaway checkout of the reviewed PR revision that includes this test setup. Use a commit-specific image tag and run Compose from the trusted deployment checkout. The PR image receives the test bot token and the schema-scoped database password, so review the exact revision before deployment. Both the base image and the PR image use the same test Discord application and database volume.
 
 ```bash
 sha=$(git -C /srv/main-bot-pr rev-parse --short=12 HEAD)
@@ -112,6 +114,10 @@ To roll back the image, unset `TEST_BOT_IMAGE` and run `test_compose up -d bot`.
 
 ## Review handoff
 
-The host operator shares the test Discord invites or channel links, the commit SHA deployed, and the fixture loaded. Give reviewers the role assignments needed to exercise the PR and confirm how they can reset the database or reach the operator. Record the result of a clean boot and a legacy-snapshot restore when the PR affects stored data. The reviewer only needs Discord to exercise the bot.
+| Handoff item | Owner and acceptance check |
+| --- | --- |
+| Shared host | The project names a Docker host and an operator. The operator deploys the reviewed commit, checks the bot is ready, and shares the commit SHA with reviewers. |
+| Reviewer access | A Discord administrator gives reviewers access to the test channels. Each reviewer can run the slash commands with their own account. The operator supplies schema-level database access or performs resets and restores on request. |
+| Legacy snapshot | A BuildTheEarth database maintainer supplies a sanitized dump through the project's private handoff. The operator records the fixture date and the result of a clean restore and migration. |
 
-For PR #386, the [Suggestion Panel preview](https://github.com/Jasupa/main-bte-bot/blob/test-pr-386/docs/test-environment.md#local-suggestion-panel-test-with-your-own-bot) supports the two designated test channels in one guild. Use it with a dedicated test app to verify that Main only displays Main suggestions, Staff can browse both sources, and the weekly publication is available from Staff. A local preview is available only while its operator keeps the host and bot running.
+Use the [two-channel Suggestion Panel profile](#local-suggestion-panel-test-with-your-own-bot) to verify that Main only displays Main suggestions, Staff can browse both sources, and the weekly publication is available from Staff. A local preview is available while its operator keeps the host and bot running.
