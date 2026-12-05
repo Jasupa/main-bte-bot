@@ -5,7 +5,9 @@ services:
     image: ${TEST_BOT_IMAGE:-main-bot:test}
     command: ["sh", "-ec", "node scripts/prepare-test-config.cjs && exec node dist/index.js"]
     environment:
-      TEST_BOT_CONFIG: ${TEST_BOT_CONFIG:?Set TEST_BOT_CONFIG in Infisical}
+      TEST_BOT_CONFIG: ${TEST_BOT_CONFIG:-}
+      TEST_DISCORD_APPLICATION_ID: ${TEST_DISCORD_APPLICATION_ID:-}
+      TEST_DISCORD_OPERATOR_ID: ${TEST_DISCORD_OPERATOR_ID:-}
       TEST_DISCORD_TOKEN: ${TEST_DISCORD_TOKEN:?Set TEST_DISCORD_TOKEN in Infisical}
       TEST_DB_PASSWORD: ${TEST_DB_PASSWORD:?Set TEST_DB_PASSWORD in Infisical}
     depends_on:

@@ -18,6 +18,7 @@ docker_env/
 .git
 .env*
 config/config.json5
+config/local-test.json5
 config/token.txt
 config.yml
 sqlBackups/

@@ -1,4 +1,35 @@
-# Shared Discord test environment
+# Discord test environment
+
+## Local Suggestion Panel test with your own bot
+
+The local profile uses [Main Testing](https://discord.com/channels/706317564904472627/1578814768645668984) and [Staff Testing](https://discord.com/channels/706317564904472627/1578814927827763240). Both channels are in the same Discord server. The Main channel shows Main suggestions. The Staff channel can display both sources and run the weekly publication manually.
+
+1. Use a dedicated test application from your own Discord Developer Portal account. Ask a server administrator to install the application with the `bot` and `applications.commands` scopes. Keep both channels private. Give your account access to both and grant the bot these permissions on those channels: View Channel, Send Messages, Read Message History, Embed Links, Create Public Threads, Send Messages in Threads, Manage Threads, and Add Reactions. The bot must have no Administrator permission and belong only to the server containing the test channels. This mode only needs the standard Guilds gateway intent.
+2. In your Infisical `test` environment under `/main-bot`, set `TEST_DISCORD_APPLICATION_ID` to your application's ID, `TEST_DISCORD_OPERATOR_ID` to your Discord user ID, and `TEST_DISCORD_TOKEN` to your bot token. Add separate generated passwords as `TEST_DB_PASSWORD` and `TEST_DB_ADMIN_PASSWORD`. The channel IDs are already in the [local profile](../config/_local-suggestion-test.json5). The local mode only accepts interactions from your user ID in those two channels.
+3. From the PR preview checkout, run these commands in PowerShell with a working Docker engine and an authenticated Infisical CLI. `docker info` should report the Linux server before you start. Repeat the build and `up` after changing local code.
+
+   ```powershell
+   $env:INFISICAL_PROJECT_ID = '<your Infisical project ID>'
+   function test_compose {
+       infisical secrets-manager run --projectId="$env:INFISICAL_PROJECT_ID" --env=test --path=/main-bot -- docker compose -f compose.test.yml @args
+   }
+
+   docker build -t main-bot:test .
+   test_compose up -d --wait
+   test_compose logs -f bot
+   ```
+
+After `Local suggestion test ready in Main Testing and Staff Testing`, run `/suggest` in each channel. Then run `/suggestion-dashboard` in Main and Staff. In Staff you can also check `publish: True`. To stop the local bot and database while keeping the data, run `test_compose down`.
+
+For a database admin session, run `test_compose exec test-db mariadb --user=root --password` and enter the test admin password from Infisical at the prompt. The database is confined to the Compose project. To test legacy data, follow the import procedure below with a sanitized SQL dump. In PowerShell, replace the `< /secure/sanitized-legacy.sql` redirect and its command with the following equivalent:
+
+```powershell
+Get-Content -Raw 'C:\path\to\sanitized-legacy.sql' | test_compose exec -T test-db sh -ec 'MYSQL_PWD="$MARIADB_PASSWORD" exec mariadb --user="$MARIADB_USER" "$MARIADB_DATABASE"'
+```
+
+The preview checkout contains local test setup. The product pull request can go through normal review and deployment using the production bot's existing configuration.
+
+## Shared Discord test environment on separate servers
 
 The bot runs on one Docker host. Reviewers use their own Discord accounts in the test servers and can ask the host operator to load a clean database or a sanitized legacy snapshot.
 

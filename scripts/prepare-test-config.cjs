@@ -6,9 +6,21 @@ const productionGuilds = ["690908396404080650", "704929831246233681"]
 
 function requireId(value, label) {
     if (typeof value !== "string" || !/^\d{17,20}$/.test(value) || /^0+$/.test(value)) {
-        throw new Error(`Set ${label} to a Discord ID in TEST_BOT_CONFIG.`)
+        throw new Error(`Set ${label} to a valid Discord ID.`)
     }
     return value
+}
+
+async function discordGet(request, token, endpoint) {
+    const response = await request(`https://discord.com/api/v10/${endpoint}`, {
+        headers: { Authorization: `Bot ${token}` },
+        signal: AbortSignal.timeout(10000)
+    })
+    if (!response.ok)
+        throw new Error(
+            `Discord rejected the test bot preflight (HTTP ${response.status}).`
+        )
+    return response.json()
 }
 
 async function prepare(configDir, env, request = fetch) {
@@ -16,6 +28,59 @@ async function prepare(configDir, env, request = fetch) {
     const password = env.TEST_DB_PASSWORD
     if (!token || !password)
         throw new Error("Inject TEST_DISCORD_TOKEN and TEST_DB_PASSWORD.")
+
+    const defaults = JSON5.parse(
+        await fs.readFile(path.join(configDir, "_config.json5"), "utf8")
+    )
+    const database = {
+        type: "mariadb",
+        host: "test-db",
+        name: "main_bot_test",
+        user: "main_bot_test",
+        pass: password
+    }
+    if (env.TEST_DISCORD_APPLICATION_ID || env.TEST_DISCORD_OPERATOR_ID) {
+        const applicationId = requireId(
+            env.TEST_DISCORD_APPLICATION_ID,
+            "TEST_DISCORD_APPLICATION_ID"
+        )
+        const operatorId = requireId(
+            env.TEST_DISCORD_OPERATOR_ID,
+            "TEST_DISCORD_OPERATOR_ID"
+        )
+        const profile = JSON5.parse(
+            await fs.readFile(
+                path.join(configDir, "_local-suggestion-test.json5"),
+                "utf8"
+            )
+        )
+        const bot = await discordGet(request, token, "users/@me")
+        if (!bot.bot || bot.id !== applicationId) {
+            throw new Error(
+                "TEST_DISCORD_TOKEN must belong to TEST_DISCORD_APPLICATION_ID."
+            )
+        }
+        const guilds = await discordGet(request, token, "users/@me/guilds?limit=3")
+        if (guilds.length !== 1 || guilds[0].id !== profile.guilds.main) {
+            throw new Error(
+                "The local suggestion test bot must belong only to the configured test guild."
+            )
+        }
+        await fs.writeFile(
+            path.join(configDir, "local-test.json5"),
+            JSON.stringify({
+                ...defaults,
+                ...profile,
+                token,
+                database,
+                developers: [operatorId],
+                reactionRoles: {}
+            }),
+            { mode: 0o600 }
+        )
+        console.log("Wrote the local suggestion test configuration.")
+        return
+    }
 
     let settings
     try {
@@ -45,18 +110,9 @@ async function prepare(configDir, env, request = fetch) {
         requireId(overrides.logging?.[name], `logging.${name}`)
     }
 
-    const response = await request(
-        "https://discord.com/api/v10/users/@me/guilds?limit=3",
-        {
-            headers: { Authorization: `Bot ${token}` },
-            signal: AbortSignal.timeout(10000)
-        }
+    const guildIds = (await discordGet(request, token, "users/@me/guilds?limit=3")).map(
+        guild => guild.id
     )
-    if (!response.ok)
-        throw new Error(
-            `Discord rejected the test bot preflight (HTTP ${response.status}).`
-        )
-    const guildIds = (await response.json()).map(guild => guild.id)
     if (guildIds.length !== 2 || !guildIds.includes(main) || !guildIds.includes(staff)) {
         throw new Error(
             "The test Discord application must belong only to the two configured guilds."
@@ -82,22 +138,13 @@ async function prepare(configDir, env, request = fetch) {
         await fs.writeFile(roleFile, JSON.stringify(roleMap), { mode: 0o600 })
     }
 
-    const defaults = JSON5.parse(
-        await fs.readFile(path.join(configDir, "_config.json5"), "utf8")
-    )
     const config = {
         ...defaults,
         reactionRoles: {},
         ...overrides,
         token,
         jenkinsEnv: false,
-        database: {
-            type: "mariadb",
-            host: "test-db",
-            name: "main_bot_test",
-            user: "main_bot_test",
-            pass: password
-        }
+        database
     }
     await fs.writeFile(path.join(configDir, "config.json5"), JSON.stringify(config), {
         mode: 0o600
