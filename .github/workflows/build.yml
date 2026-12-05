@@ -6,7 +6,18 @@ jobs:
     tsc:
         runs-on: ubuntu-latest
         steps:
-            - uses: actions/checkout@v2
-            - uses: actions/setup-node@v2
-            - run: npm i
+            - uses: actions/checkout@v4
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: '24'
+                  cache: npm
+            - run: npm ci
             - run: npm start build
+            - run: node --test tests/test-config.test.cjs
+            - name: Validate test Compose configuration
+              env:
+                  TEST_BOT_CONFIG: '{}'
+                  TEST_DISCORD_TOKEN: placeholder
+                  TEST_DB_PASSWORD: placeholder
+                  TEST_DB_ADMIN_PASSWORD: placeholder
+              run: docker compose -f compose.test.yml config --quiet
